@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.env
+
+# NativeScript (also listed in frontend/.gitignore)
+frontend/node_modules/
+frontend/platforms/
+frontend/hooks/
+
+# Data / models (large files do not belong in git)
+data/
+*.pt
+*.onnx
+
+# Editors / OS
+.idea/
+.DS_Store

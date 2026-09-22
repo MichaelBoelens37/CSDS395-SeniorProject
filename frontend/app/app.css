@@ -1,0 +1,66 @@
+/* Tailwind utility classes are available in templates (e.g. class="text-lg").
+   The shared styles below cover the starter screens. */
+@import "tailwindcss";
+
+/* ---- Palette (light) ---------------------------------------------------- */
+Page {
+  background-color: #f3f4f1;
+  color: #1b2330;
+}
+ActionBar {
+  background-color: #1b2330;
+  color: #ffffff;
+}
+
+.page { padding: 20 18 40 18; }
+.h1 { font-size: 28; font-weight: bold; margin-bottom: 8; }
+.h2 { font-size: 20; font-weight: bold; margin-top: 32; margin-bottom: 4; }
+.body { font-size: 16; margin-top: 4; }
+.muted { color: #5d6675; }
+.error { color: #b3261e; }
+.label { font-size: 15; font-weight: bold; margin-top: 12; }
+
+/* Backend status, drawn like a detection bounding box */
+.status { margin-top: 24; }
+.status-tag {
+  background-color: #0f7b6c;
+  color: #ffffff;
+  font-size: 13;
+  padding: 2 8;
+}
+.status-body {
+  border-width: 2;
+  border-color: #0f7b6c;
+  padding: 14 12;
+}
+.status.down .status-tag { background-color: #5d6675; }
+.status.down .status-body { border-color: #5d6675; }
+.status.checking .status-tag { background-color: #cfd3d8; color: #1b2330; }
+.status.checking .status-body { border-color: #cfd3d8; }
+
+.input {
+  font-size: 16;
+  padding: 10;
+  margin-top: 6;
+  border-width: 1;
+  border-color: #cfd3d8;
+  background-color: #ffffff;
+}
+.btn {
+  margin-top: 12;
+  background-color: #1b2330;
+  color: #f3f4f1;
+  font-size: 16;
+  padding: 10 16;
+  horizontal-align: left;
+}
+.btn[isEnabled=false] { opacity: 0.5; }
+
+/* ---- Dark mode (NativeScript adds .ns-dark to the root view) ------------ */
+.ns-dark Page { background-color: #151a21; color: #e6e9ee; }
+.ns-dark .muted { color: #9aa3b0; }
+.ns-dark .error { color: #ff8a80; }
+.ns-dark .status-tag { background-color: #3cc4ae; color: #0c1512; }
+.ns-dark .status-body { border-color: #3cc4ae; }
+.ns-dark .input { background-color: #1d242d; border-color: #313946; }
+.ns-dark .btn { background-color: #e6e9ee; color: #151a21; }
