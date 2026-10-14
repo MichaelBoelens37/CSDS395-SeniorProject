@@ -1,0 +1,465 @@
+Page,
+.page-root,
+.app-shell {
+  background-color: #1d2038;
+  color: #e8eaf2;
+}
+
+Page {
+  font-family: "Manrope", "Arial";
+}
+
+.app-header {
+  height: 72;
+  padding: 16 20;
+  background-color: #1d2038;
+}
+
+.brand-icon {
+  border-radius: 12;
+  background-color: #6c3fc5;
+}
+
+.brand-icon-text {
+  color: #c4aaff;
+  font-size: 20;
+  font-weight: 800;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.header-title {
+  margin-left: 10;
+  color: #e8eaf2;
+  font-size: 18;
+  font-weight: 800;
+}
+
+.bell-button {
+  border-radius: 20;
+  border-width: 1;
+  border-color: #2a2d45;
+  background-color: #14162a;
+}
+
+.bell-icon {
+  color: #7b82a8;
+  font-size: 20;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.notification-dot {
+  color: #e05c7e;
+  font-size: 20;
+  horizontal-align: right;
+  vertical-align: top;
+  margin-right: 6;
+  margin-top: -4;
+}
+
+.screen-content {
+  padding: 4 16 28 16;
+}
+
+.vision-title-row {
+  margin-bottom: 16;
+}
+
+.eyebrow,
+.settings-heading,
+.shop-eyebrow {
+  font-size: 11;
+  font-weight: 700;
+  letter-spacing: 1.5;
+}
+
+.eyebrow {
+  color: #969cc6;
+}
+
+.screen-title {
+  margin-top: 4;
+  color: #e8eaf2;
+  font-size: 24;
+  font-weight: 800;
+}
+
+.status-pill {
+  padding: 7 10;
+  border-radius: 16;
+  color: #7c9fff;
+  background-color: #1a1c35;
+  font-size: 10;
+  font-weight: 700;
+}
+
+.mode-pill {
+  width: 96;
+  padding: 9 14;
+  margin-bottom: 12;
+  border-radius: 18;
+  background-color: #6c3fc5;
+  color: #ffffff;
+  font-size: 12;
+  font-weight: 600;
+  text-align: center;
+}
+
+.camera-card {
+  height: 560;
+  border-radius: 24;
+  background-color: #080912;
+  overflow: hidden;
+}
+
+.camera-stage {
+  background-color: #080912;
+}
+
+.camera-image {
+  width: 100%;
+  height: 100%;
+}
+
+.camera-overlay {
+  padding: 14;
+}
+
+.camera-timestamp {
+  justify-self: start;
+  align-self: start;
+  padding: 6 9;
+  border-radius: 8;
+  background-color: #0d0f22;
+  color: #b0b8e8;
+  font-size: 10;
+  font-weight: 600;
+}
+
+.person-frame {
+  border-width: 3;
+  border-color: #ffe34f;
+  border-radius: 28;
+}
+
+.person-found {
+  margin-top: -16;
+  padding: 6 10;
+  border-radius: 14;
+  background-color: #ffe34f;
+  color: #171303;
+  font-size: 10;
+  font-weight: 800;
+}
+
+.snapshot-overlay {
+  background-color: rgba(255,255,255,0.10);
+}
+
+.snapshot-toast {
+  padding: 10 14;
+  border-radius: 18;
+  background-color: #6c3fc5;
+  color: #ffffff;
+  font-size: 12;
+  font-weight: 700;
+}
+
+.camera-controls {
+  padding: 6;
+  border-radius: 16;
+  background-color: #0d0f22;
+  margin-bottom: 4;
+}
+
+.camera-control {
+  width: 42;
+  height: 42;
+  margin: 0 3;
+  border-radius: 12;
+  border-width: 0;
+  background-color: transparent;
+  color: #ffffff;
+  font-size: 16;
+}
+
+.camera-control-primary {
+  width: 46;
+  height: 46;
+  background-color: #6c3fc5;
+}
+
+.camera-footer {
+  padding: 13 18;
+}
+
+.camera-footer-text {
+  color: #747995;
+  font-size: 10;
+}
+
+.camera-footer-accent {
+  color: #a78bfa;
+  font-size: 10;
+  font-weight: 600;
+}
+
+.bottom-nav {
+  margin: 8 16 12 16;
+  padding: 6;
+  border-radius: 22;
+  border-width: 1;
+  border-color: #1e2140;
+  background-color: #0e1028;
+}
+
+.nav-item {
+  padding: 9 0;
+  border-radius: 17;
+}
+
+.nav-item-active {
+  background-color: #6c3fc5;
+}
+
+.nav-icon {
+  color: #4a5080;
+  font-size: 19;
+  text-align: center;
+}
+
+.nav-label {
+  margin-top: 3;
+  color: #4a5080;
+  font-size: 10;
+  font-weight: 700;
+  text-align: center;
+}
+
+.nav-item-active .nav-icon,
+.nav-item-active .nav-label {
+  color: #ffffff;
+}
+
+.shop-hero {
+  margin-bottom: 24;
+  padding: 26 22;
+  border-radius: 24;
+  background-color: #2a176b;
+}
+
+.shop-eyebrow {
+  color: #c4aaff;
+}
+
+.shop-title {
+  margin-top: 8;
+  color: #ffffff;
+  font-size: 30;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.shop-copy {
+  margin-top: 10;
+  color: #aaa8c6;
+  font-size: 14;
+}
+
+.primary-button,
+.secondary-button {
+  border-width: 0;
+  text-transform: none;
+}
+
+.primary-button {
+  background-color: #7b5cff;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.hero-button {
+  width: 120;
+  margin-top: 18;
+  margin-left: 0;
+  border-radius: 12;
+}
+
+.section-heading {
+  margin-bottom: 10;
+}
+
+.section-title {
+  color: #e8eaf2;
+  font-size: 18;
+  font-weight: 800;
+}
+
+.section-link {
+  color: #7b82c8;
+  font-size: 12;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.product-card {
+  margin-bottom: 14;
+  padding: 12;
+  border-width: 1;
+  border-color: #1e2140;
+  border-radius: 20;
+  background-color: #10122a;
+}
+
+.product-image {
+  border-radius: 16;
+  background-color: #1a1c35;
+}
+
+.product-info {
+  margin: 14 4 8 4;
+}
+
+.product-name {
+  color: #e8eaf2;
+  font-size: 14;
+  font-weight: 700;
+}
+
+.product-detail {
+  margin-top: 4;
+  color: #5a5f82;
+  font-size: 10;
+}
+
+.product-price {
+  color: #e8eaf2;
+  font-size: 14;
+  font-weight: 800;
+}
+
+.secondary-button {
+  margin: 4 0 0 0;
+  border-radius: 12;
+  background-color: #1e2140;
+  color: #a0a8d8;
+  font-size: 12;
+  font-weight: 700;
+}
+
+.shop-message {
+  margin-top: 8;
+  color: #a78bfa;
+  font-size: 12;
+  text-align: center;
+}
+
+.account-card {
+  margin-bottom: 22;
+  padding: 18;
+  border-width: 1;
+  border-color: #1e2140;
+  border-radius: 22;
+  background-color: #10122a;
+}
+
+.account-avatar {
+  border-radius: 28;
+  background-color: #1e1852;
+}
+
+.account-avatar-text {
+  color: #a78bfa;
+  font-size: 25;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.account-copy {
+  margin-left: 14;
+  vertical-align: middle;
+}
+
+.account-title {
+  color: #e8eaf2;
+  font-size: 15;
+  font-weight: 800;
+}
+
+.account-detail {
+  margin-top: 4;
+  color: #5a5f82;
+  font-size: 11;
+}
+
+.chevron {
+  color: #3d4470;
+  font-size: 26;
+  vertical-align: middle;
+}
+
+.settings-heading {
+  margin: 0 4 10 4;
+  color: #5a5f82;
+}
+
+.settings-card {
+  border-width: 1;
+  border-color: #1e2140;
+  border-radius: 22;
+  background-color: #10122a;
+  overflow: hidden;
+}
+
+.settings-row {
+  padding: 14 16;
+}
+
+.settings-row-border {
+  border-top-width: 1;
+  border-top-color: #1a1d38;
+}
+
+.settings-icon-box {
+  border-radius: 12;
+  background-color: #1a1c35;
+}
+
+.settings-icon {
+  color: #7b82c8;
+  font-size: 17;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.settings-copy {
+  margin-left: 14;
+  vertical-align: middle;
+}
+
+.settings-label {
+  color: #d4d7ef;
+  font-size: 14;
+  font-weight: 700;
+}
+
+.settings-detail {
+  margin-top: 3;
+  color: #5a5f82;
+  font-size: 10;
+}
+
+.settings-selection {
+  margin-top: 14;
+  color: #a78bfa;
+  font-size: 12;
+  text-align: center;
+}
+
+.version-label {
+  margin-top: 22;
+  color: #3d4470;
+  font-size: 10;
+  text-align: center;
+}
