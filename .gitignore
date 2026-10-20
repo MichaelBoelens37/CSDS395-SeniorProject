@@ -19,3 +19,4 @@ data/
 # Editors / OS
 .idea/
 .DS_Store
+/pattern_evaluation/results
