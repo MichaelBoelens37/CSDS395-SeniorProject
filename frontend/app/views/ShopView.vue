@@ -1,5 +1,4 @@
 <template>
-  <Page actionBarHidden="true" class="page-root">
     <GridLayout rows="auto, *">
       <AppHeader row="0" title="Shop" />
 
@@ -43,7 +42,6 @@
         </StackLayout>
       </ScrollView>
     </GridLayout>
-  </Page>
 </template>
 
 <script setup lang="ts">
