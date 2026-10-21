@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     # NativeScript HTTP requests are not subject to CORS. Comma-separated.
     cors_origins: str = ""
 
+    db_host: str
+    db_port: int = 5432
+    db_name: str = "postgres"
+    db_user: str
+    db_password: str
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
