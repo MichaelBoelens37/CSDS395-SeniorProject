@@ -18,6 +18,7 @@ data/
 
 # Editors / OS
 .idea/
+.vscode/
 .DS_Store
 personDetect/detection_results.csv
 personDetect/image_detection_results.csv
