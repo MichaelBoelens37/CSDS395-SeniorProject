@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +13,17 @@ class Settings(BaseSettings):
     # Only matters for browser clients (e.g. a future web dashboard); native
     # NativeScript HTTP requests are not subject to CORS. Comma-separated.
     cors_origins: str = ""
+
+    # Person detection (POST /api/detect).
+    # A bare name like "yolo11n.pt" is downloaded by Ultralytics on first use;
+    # or point this at an existing file, e.g. ../personDetect/yolo11n.pt
+    yolo_model_path: str = "yolo11n.pt"
+    # Minimum confidence for a box to count. 0.25 matches personDetect/ scripts.
+    detection_confidence: float = Field(default=0.25, ge=0.0, le=1.0)
+    # Experiment log. Relative paths are resolved from backend/.
+    detections_csv_path: str = "data/detections.csv"
+    # Largest decoded image accepted, in bytes.
+    max_image_bytes: int = 10_000_000
 
     db_host: str
     db_port: int = 5432

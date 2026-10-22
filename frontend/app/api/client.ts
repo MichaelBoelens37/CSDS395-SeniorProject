@@ -1,5 +1,11 @@
 // Pure TypeScript: no @nativescript/core imports, so it can be unit-tested in Node.
-import type { EchoRequest, EchoResponse, HealthResponse } from './types'
+import type {
+  DetectRequest,
+  DetectResponse,
+  EchoRequest,
+  EchoResponse,
+  HealthResponse,
+} from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -31,6 +37,8 @@ export function createApi(baseUrl: string) {
     health: () => request<HealthResponse>('/api/health'),
     echo: (body: EchoRequest) =>
       request<EchoResponse>('/api/echo', { method: 'POST', body: JSON.stringify(body) }),
+    detect: (body: DetectRequest) =>
+      request<DetectResponse>('/api/detect', { method: 'POST', body: JSON.stringify(body) }),
   }
 }
 
