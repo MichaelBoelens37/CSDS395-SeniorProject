@@ -7,6 +7,9 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.detection_store import save_detection
 
 from app.config import Settings, get_settings
 from app.detection import (
@@ -63,6 +66,25 @@ def detect(
 
     frame_id = uuid.uuid4().hex[:12]
 
+    # Save detection data to database
+    try:
+        save_detection(
+            frame_id=frame_id,
+            session_id=body.session_id,
+            condition=body.condition,
+            result=result,
+            inference_ms=inference_ms,
+            model_identifier=settings.yolo_model_path,
+            confidence_threshold=settings.detection_confidence,
+        )
+        saved_to_database = True
+    except SQLAlchemyError:
+        logger.exception(
+            "Could not save detection %s to the database",
+            frame_id,
+        )
+        saved_to_database = False
+
     # A logging failure shouldn't throw away a good detection, but the app
     # needs to know the row is missing from the experiment data.
     try:
@@ -90,4 +112,5 @@ def detect(
             for b in result.boxes
         ],
         logged=logged,
+        saved_to_database=saved_to_database,
     )

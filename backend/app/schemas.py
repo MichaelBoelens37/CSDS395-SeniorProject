@@ -48,3 +48,5 @@ class DetectResponse(BaseModel):
     detections: list[PersonDetection]
     # False if the result could not be written to the CSV (e.g. file open in Excel).
     logged: bool
+    # False if the result could not be saved to the database
+    saved_to_database: bool
