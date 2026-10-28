@@ -1,0 +1,11 @@
+{
+ "n_images": 1131,
+ "n_people": 300,
+ "n_clusters": 176,
+ "ARI": 0.9945481416300223,
+ "NMI": 0.9583784016206899,
+ "homogeneity": 0.9213180368825195,
+ "completeness": 0.9985452604901366,
+ "pairwise_precision": 0.9916901182237803,
+ "pairwise_recall": 0.9998732671036604
+}
