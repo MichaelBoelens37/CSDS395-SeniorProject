@@ -7,8 +7,13 @@ Starter repo: **NativeScript-Vue 3 + TypeScript** mobile app and **Python FastAP
 │   │   ├── main.py           app setup, router registration
 │   │   ├── config.py         settings from env / .env
 │   │   ├── schemas.py        request/response models
+│   │   ├── detection.py      YOLO person detector (loaded once, swappable in tests)
+│   │   ├── detection_log.py  appends every detection to data/detections.csv
 │   │   └── routers/
-│   │       └── example.py    /api/health and /api/echo (copy this to add endpoints)
+│   │       ├── example.py    /api/health and /api/echo (copy this to add endpoints)
+│   │       └── detect.py     /api/detect: photo in, person boxes out
+│   ├── scripts/
+│   │   └── detect_image.py   send a photo file to /api/detect without the app
 │   └── tests/                pytest tests
 ├── frontend/                 NativeScript-Vue app
 │   ├── app/
@@ -16,6 +21,7 @@ Starter repo: **NativeScript-Vue 3 + TypeScript** mobile app and **Python FastAP
 │   │   ├── app.css           shared styles (Tailwind utilities also available)
 │   │   ├── api/              typed API client + types (mirror of schemas.py)
 │   │   ├── components/       reusable pieces
+│   │   ├── vision/           iOS live camera + box-overlay math for the Vision screen
 │   │   └── views/            one file per screen
 │   ├── App_Resources/        Android/iOS native config (icons, manifest, Info.plist)
 │   ├── nativescript.config.ts
@@ -24,7 +30,94 @@ Starter repo: **NativeScript-Vue 3 + TypeScript** mobile app and **Python FastAP
 └── .github/workflows/ci.yml  backend tests + frontend typecheck/tests/bundle on every PR
 ```
 
-## Prerequisites
+## Quick start: run the app on your phone
+This is the easiest way to try the app. It needs **no Xcode or Android Studio**: the NativeScript Preview app on your phone runs our code, and your laptop runs the backend. Works on macOS and Windows.
+
+### 1. Install once
+On your **laptop**:
+- [Git](https://git-scm.com/downloads)
+- [Python 3.12](https://www.python.org/downloads/) (3.11+ works). On Windows, tick **"Add python.exe to PATH"** in the installer.
+- [Node.js 22 LTS](https://nodejs.org/) (20+ works)
+
+On your **phone**:
+- The **NativeScript Preview** app from the App Store or Google Play.
+
+### 2. Get the code
+```bash
+git clone https://github.com/MichaelBoelens37/CSDS395-SeniorProject.git
+cd CSDS395-SeniorProject
+git checkout hailey-frontend          # the detection app lives here until it's merged into main
+```
+
+### 3. Set up the backend (once)
+macOS:
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+pip install -r requirements-vision.txt   # YOLO + PyTorch: a large download, takes a few minutes
+```
+Windows (PowerShell):
+```powershell
+cd backend
+py -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+pip install -r requirements-vision.txt
+```
+If PowerShell refuses to run `activate`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
+
+### 4. Set up the app (once)
+```bash
+cd frontend
+npm install
+```
+
+### 5. Run it (every time)
+Your laptop and phone must be on the **same Wi-Fi**. Use two terminals.
+
+**Terminal 1, backend** (from `backend/`, with the virtual environment activated as in step 3):
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0
+```
+If your computer asks whether Python may accept incoming network connections, click **Allow** (on Windows, allow it on **Private networks**).
+
+**Find your laptop's IP address:**
+- macOS: `ipconfig getifaddr en0`
+- Windows: run `ipconfig` and copy the **IPv4 Address** under your Wi-Fi adapter
+
+**Check the phone can reach the laptop:** in the phone's browser, open `http://<your-ip>:8000/api/health`. You should see `{"status":"ok",...}`. If it doesn't load, see [Troubleshooting](#troubleshooting) before going further.
+
+**Terminal 2, app** (from `frontend/`):
+```bash
+npx ns preview --env.apiUrl=http://<your-ip>:8000
+```
+Scan the QR code it prints with the Preview app. Code changes on the laptop reload on the phone automatically.
+
+### 6. Use it
+Go to the **Vision** tab.
+- **Upload → Upload image:** pick a photo. YOLO draws a box around each person with its confidence, e.g. `PERSON 87%`.
+- **Live camera:** allow camera access when asked. Boxes update about every ¾ second; **Ⅱ** pauses, **●** analyzes one frame now.
+
+Every detection is also appended to `backend/data/detections.csv`.
+
+| Feature | iPhone (Preview app) | Android phone (Preview app) |
+|---|---|---|
+| Upload image | ✅ | should work (not yet tested) |
+| Live camera | ✅ | ❌ needs a full Android build (see [Full builds](#full-builds-xcode--android-studio)) |
+
+### Troubleshooting
+- **The health check doesn't load on the phone / the app says "Could not reach the backend at …":** campus Wi-Fi often blocks phones from talking to laptops. Turn on your phone's **hotspot**, connect the laptop to it, find the laptop's new IP, and restart Terminal 2 with that IP. Also check the backend terminal is still running and that you used the right IP (it changes when you switch networks).
+- **The first detection takes several seconds:** the YOLO model loads on first use (and downloads `yolo11n.pt` the very first time, so you need internet). Later detections are fast.
+- **"Ultralytics is not installed":** run `pip install -r requirements-vision.txt` with the virtual environment activated.
+- **The camera permission was denied:** iOS only asks once. Tap **Open Settings** in the app, or go to Settings → NativeScript Preview → Camera.
+- **Something acts strangely after pulling new code:** run `npm install` in `frontend/` and `pip install -r requirements-dev.txt` in `backend/`, then restart both terminals.
+
+## Full builds (Xcode / Android Studio)
+Needed to install the app as its own app, to use the Live camera on Android, or to test anything the Preview app can't load. Most of the time the Quick start above is enough.
+
+### Prerequisites
 - Python 3.11+
 - Node.js 20+ (22 recommended)
 - **NativeScript environment setup** for each platform you'll run: follow https://docs.nativescript.org/setup
@@ -34,7 +127,7 @@ Starter repo: **NativeScript-Vue 3 + TypeScript** mobile app and **Python FastAP
 
 The NativeScript CLI is a dev dependency, so use `npx ns …` inside `frontend/` and everyone gets the same version.
 
-## Run it locally
+### Run it locally
 Use two terminals.
 
 **Backend** (http://localhost:8000, interactive docs at http://localhost:8000/docs)
@@ -57,7 +150,7 @@ The first build is slow (several minutes); later runs hot-reload on save.
 
 The home screen shows whether the app can reach the backend and has a small form that round-trips a message through `POST /api/echo`.
 
-### Which backend address the app uses
+#### Which backend address the app uses
 | Running on | Address used | What to do |
 |---|---|---|
 | Android emulator | `http://10.0.2.2:8000` | nothing (10.0.2.2 is the emulator's name for your computer) |
