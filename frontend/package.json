@@ -20,6 +20,7 @@
     "nativescript-vue": "^3.1.2"
   },
   "devDependencies": {
+    "@nativescript/preview-cli": "1.0.15",
     "@nativescript/tailwind": "^4.0.0",
     "@nativescript/types": "~9.0.0",
     "@nativescript/webpack": "~5.0.31",

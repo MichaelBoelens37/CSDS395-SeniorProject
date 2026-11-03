@@ -17,11 +17,43 @@ export class ApiError extends Error {
   }
 }
 
-export function createApi(baseUrl: string) {
+// The backend could not be reached at all (wrong address, blocked network, timeout).
+export class NetworkError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'NetworkError'
+  }
+}
+
+// Long enough for the first detection, which loads the YOLO model.
+const DEFAULT_TIMEOUT_MS = 30_000
+
+export function createApi(baseUrl: string, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const base = baseUrl.replace(/\/$/, '')
 
+  async function send(path: string, init: RequestInit): Promise<Response> {
+    const unreachable = `Could not reach the backend at ${base}. Is uvicorn running, and can this device reach that address?`
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // A plain race rather than AbortController, which NativeScript doesn't provide.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new NetworkError(`${unreachable} (no answer after ${timeoutMs / 1000}s)`)),
+        timeoutMs,
+      )
+    })
+    try {
+      return await Promise.race([fetch(`${base}${path}`, init), timeout])
+    } catch (error) {
+      if (error instanceof NetworkError) throw error
+      // fetch rejects with a TypeError when the server can't be reached.
+      throw new NetworkError(unreachable)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const res = await fetch(`${base}${path}`, {
+    const res = await send(path, {
       ...init,
       headers: { 'Content-Type': 'application/json', ...init.headers },
     })

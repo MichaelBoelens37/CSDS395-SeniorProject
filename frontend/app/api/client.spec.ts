@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, createApi } from './client'
+import { ApiError, NetworkError, createApi } from './client'
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn().mockResolvedValue({
@@ -54,6 +54,22 @@ describe('api client', () => {
     expect(url).toBe('http://example.test:8000/api/detect')
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body as string)).toEqual({ image_base64: 'jpeg-data' })
+  })
+
+  it('throws NetworkError when the backend cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Network request failed')))
+    const err = await api.health().catch((e) => e)
+    expect(err).toBeInstanceOf(NetworkError)
+    expect(err.message).toContain('http://example.test:8000')
+  })
+
+  it('throws NetworkError when the backend never answers', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise(() => {})))
+    const err = await createApi('http://example.test:8000', 10)
+      .health()
+      .catch((e) => e)
+    expect(err).toBeInstanceOf(NetworkError)
+    expect(err.message).toContain('no answer after')
   })
 
   it('throws ApiError with the status on a non-2xx response', async () => {

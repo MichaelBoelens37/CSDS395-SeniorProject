@@ -239,7 +239,7 @@ import type {
 } from '@nstudio/nativescript-camera-plus'
 import { computed, onMounted, ref, shallowRef, watch } from 'nativescript-vue'
 import AppHeader from '../components/AppHeader.vue'
-import { ApiError, api } from '../api'
+import { ApiError, NetworkError, api } from '../api'
 import type { DetectResponse, PersonDetection } from '../api/types'
 import { projectDetections } from '../vision/geometry'
 
@@ -310,11 +310,7 @@ let detectionGeneration = 0
 let cancelPendingCapture: (() => void) | undefined
 
 function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message
-  // fetch rejects with a TypeError when the server can't be reached at all.
-  if (error instanceof TypeError) {
-    return `Could not reach the backend at ${api.baseUrl}. Is uvicorn running, and can this device reach that address?`
-  }
+  if (error instanceof ApiError || error instanceof NetworkError) return error.message
   return error instanceof Error ? error.message : 'An unexpected camera or detection error occurred.'
 }
 
@@ -365,7 +361,13 @@ async function uploadImage() {
 
 async function analyzeImage(image: ImageSource) {
   const imageBase64 = await image.toBase64StringAsync('jpeg', 80)
-  showDetections(await api.detect({ image_base64: imageBase64 }))
+  // These show up in the `ns preview` / `ns run` terminal.
+  console.log(
+    `[vision] sending ${image.width}x${image.height} image (${Math.round(imageBase64.length / 1024)} KB) to ${api.baseUrl}/api/detect`,
+  )
+  const response = await api.detect({ image_base64: imageBase64 })
+  console.log(`[vision] ${response.person_count} people found in ${response.inference_ms}ms`)
+  showDetections(response)
 }
 
 function clearImage() {

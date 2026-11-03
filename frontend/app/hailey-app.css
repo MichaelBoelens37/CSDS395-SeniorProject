@@ -127,8 +127,8 @@ Page {
 }
 
 .camera-timestamp {
-  justify-self: start;
-  align-self: start;
+  horizontal-align: left;
+  vertical-align: top;
   padding: 6 9;
   border-radius: 8;
   background-color: #0d0f22;
