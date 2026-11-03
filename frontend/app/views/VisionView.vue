@@ -61,8 +61,17 @@
             class="camera-stage"
             @layoutChanged="updateStageSize"
           >
+            <LiveCamera
+              v-if="isIOS && inputMode === 'camera' && active && permissionState === 'granted'"
+              rowSpan="3"
+              class="camera-preview"
+              @loaded="onCameraLoaded"
+              @unloaded="onCameraUnloaded"
+              @errorEvent="onCameraError"
+            />
+
             <CameraPlus
-              v-if="inputMode === 'camera' && active && permissionState === 'granted'"
+              v-else-if="inputMode === 'camera' && active && permissionState === 'granted'"
               rowSpan="3"
               width="100%"
               height="100%"
@@ -190,7 +199,13 @@
                   horizontalAlignment="center"
                 />
                 <Button
-                  v-if="permissionState === 'denied' || permissionState === 'error'"
+                  v-if="permissionState === 'denied' && isIOS"
+                  text="Open Settings"
+                  class="primary-button"
+                  @tap="openAppSettings"
+                />
+                <Button
+                  v-else-if="permissionState === 'denied' || permissionState === 'error'"
                   text="Allow camera"
                   class="primary-button"
                   @tap="requestCameraAccess"
@@ -227,7 +242,7 @@
 
 <script setup lang="ts">
 import { check, request } from '@nativescript-community/perms'
-import { ImageSource } from '@nativescript/core'
+import { ImageSource, isIOS } from '@nativescript/core'
 import type { EventData, ImageAsset, View } from '@nativescript/core'
 import { ImagePickerMediaType, create as createImagePicker } from '@nativescript/imagepicker'
 // Type-only: the plugin itself is loaded lazily by registerElement in app.ts,
@@ -237,6 +252,10 @@ import type {
   ErrorEvent,
   PhotoCapturedEvent,
 } from '@nstudio/nativescript-camera-plus'
+// Type-only for the same reason: <LiveCamera> is a registered element, and a
+// value import would make Vue treat it as a component.
+import type { LiveCamera } from '../vision/live-camera'
+import { openAppSettings, requestCameraPermission } from '../vision/live-camera'
 import { computed, onMounted, ref, shallowRef, watch } from 'nativescript-vue'
 import AppHeader from '../components/AppHeader.vue'
 import { ApiError, NetworkError, api } from '../api'
@@ -267,7 +286,9 @@ const stageSize = ref({ width: 0, height: 0 })
 const latencyMs = ref<number | null>(null)
 const lastFrameTime = ref('')
 
-const cameraView = shallowRef<CameraPlus | null>(null)
+// LiveCamera on iOS (works in `ns preview`); CameraPlus on Android (needs a full build).
+type CameraView = LiveCamera | CameraPlus
+const cameraView = shallowRef<CameraView | null>(null)
 const cameraReady = ref(false)
 const shouldDetect = computed(
   () =>
@@ -387,17 +408,26 @@ async function requestCameraAccess() {
   permissionMessage.value = 'Checking camera permission…'
 
   try {
-    let result = await check('camera')
-    if (result[0] !== 'authorized') {
-      result = await request('camera')
+    let granted: boolean
+    if (isIOS) {
+      granted = (await requestCameraPermission()) === 'granted'
+    } else {
+      let result = await check('camera')
+      if (result[0] !== 'authorized') {
+        result = await request('camera')
+      }
+      granted = result[0] === 'authorized'
     }
 
-    if (result[0] === 'authorized') {
+    if (granted) {
       permissionState.value = 'granted'
       permissionMessage.value = ''
     } else {
       permissionState.value = 'denied'
-      permissionMessage.value = 'Camera permission is needed to show the live preview.'
+      // iOS only shows its prompt once; after a "no" it has to be changed in Settings.
+      permissionMessage.value = isIOS
+        ? 'Camera access is turned off. Turn it on in Settings to use the live camera.'
+        : 'Camera permission is needed to show the live preview.'
     }
   } catch (error) {
     permissionState.value = 'error'
@@ -414,7 +444,7 @@ function updateStageSize(event?: EventData) {
 }
 
 function onCameraLoaded(event: EventData) {
-  cameraView.value = event.object as CameraPlus
+  cameraView.value = event.object as CameraView
   cameraReady.value = true
   updateStageSize()
 }
@@ -478,6 +508,13 @@ function capturePreview(camera: CameraPlus): Promise<ImageAsset> {
   })
 }
 
+async function captureFrameBase64(camera: CameraView): Promise<string> {
+  if ('captureJpegBase64' in camera) return camera.captureJpegBase64()
+  const photo = await capturePreview(camera)
+  const source = await ImageSource.fromAsset(photo)
+  return source.toBase64StringAsync('jpeg', 65)
+}
+
 async function analyzeFrame(generation: number): Promise<boolean> {
   if (isProcessing.value || !cameraView.value) return false
 
@@ -485,9 +522,7 @@ async function analyzeFrame(generation: number): Promise<boolean> {
   isProcessing.value = true
 
   try {
-    const photo = await capturePreview(camera)
-    const source = await ImageSource.fromAsset(photo)
-    const imageBase64 = await source.toBase64StringAsync('jpeg', 65)
+    const imageBase64 = await captureFrameBase64(camera)
     const response = await api.detect({ image_base64: imageBase64 })
 
     if (generation !== detectionGeneration || !props.active) return false
