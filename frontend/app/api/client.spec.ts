@@ -52,6 +52,33 @@ describe('api client', () => {
     expect(JSON.parse(init.body as string)).toEqual({ image_base64: 'jpeg-data' })
   })
 
+  it('sends an encoded video and parses sampled frame detections', async () => {
+    const body = {
+      duration_seconds: 4,
+      frames: [
+        {
+          timestamp_ms: 0,
+          width: 640,
+          height: 480,
+          detections: [],
+          latency_ms: 52.3,
+        },
+      ],
+      latency_ms: 52.3,
+    }
+    const fetchMock = mockFetch(200, body)
+    await expect(
+      api.detectVideo({ filename: 'clip.mp4', video_base64: 'video-data' }),
+    ).resolves.toEqual(body)
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('http://example.test:8000/api/detect/video')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({
+      filename: 'clip.mp4',
+      video_base64: 'video-data',
+    })
+  })
+
   it('throws ApiError with the status on a non-2xx response', async () => {
     mockFetch(422, { detail: 'bad input' })
     const err = await api.echo({ message: '' }).catch((e) => e)

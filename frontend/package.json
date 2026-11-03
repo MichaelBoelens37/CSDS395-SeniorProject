@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@nativescript-community/perms": "^2.3.6",
+    "@nativescript-community/ui-document-picker": "^1.1.29",
     "@nativescript/core": "~9.1.0",
     "@nstudio/nativescript-camera-plus": "^6.0.1",
     "nativescript-vue": "^3.1.2"

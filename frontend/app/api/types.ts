@@ -18,6 +18,11 @@ export interface DetectRequest {
   image_base64: string
 }
 
+export interface DetectVideoRequest {
+  filename: string
+  video_base64: string
+}
+
 export interface Detection {
   label: 'face' | 'person'
   confidence: number
@@ -31,5 +36,15 @@ export interface DetectResponse {
   width: number
   height: number
   detections: Detection[]
+  latency_ms: number
+}
+
+export interface VideoFrameDetection extends DetectResponse {
+  timestamp_ms: number
+}
+
+export interface DetectVideoResponse {
+  duration_seconds: number
+  frames: VideoFrameDetection[]
   latency_ms: number
 }
