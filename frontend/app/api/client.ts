@@ -2,8 +2,6 @@
 import type {
   DetectRequest,
   DetectResponse,
-  DetectVideoRequest,
-  DetectVideoResponse,
   EchoRequest,
   EchoResponse,
   HealthResponse,
@@ -57,11 +55,6 @@ export function createApi(baseUrl: string) {
       request<EchoResponse>('/api/echo', { method: 'POST', body: JSON.stringify(body) }),
     detect: (body: DetectRequest) =>
       request<DetectResponse>('/api/detect', { method: 'POST', body: JSON.stringify(body) }),
-    detectVideo: (body: DetectVideoRequest) =>
-      request<DetectVideoResponse>('/api/detect/video', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }),
   }
 }
 

@@ -6,7 +6,7 @@
       <StackLayout class="screen-content">
         <GridLayout columns="*, auto" class="vision-title-row">
           <StackLayout col="0">
-            <Label text="FACE + PERSON DETECTION" class="eyebrow" />
+            <Label text="YOLO PERSON DETECTION" class="eyebrow" />
             <Label text="Live vision" class="screen-title" />
           </StackLayout>
 
@@ -18,12 +18,12 @@
           />
         </GridLayout>
 
-        <Label text="Face + person" class="mode-pill" />
+        <Label text="Person mode" class="mode-pill" />
 
         <GridLayout columns="*, *" class="input-mode-switch">
           <Button
             col="0"
-            text="Upload media"
+            text="Upload"
             :isEnabled="!isProcessing"
             :class="inputMode === 'upload' ? 'mode-button mode-button-active' : 'mode-button'"
             @tap="inputMode = 'upload'"
@@ -37,20 +37,20 @@
           />
         </GridLayout>
 
-        <GridLayout columns="*, auto" class="upload-actions">
+        <GridLayout v-if="inputMode === 'upload'" columns="*, auto" class="upload-actions">
           <Button
             col="0"
-            text="Choose photo or video"
+            text="Upload image"
             class="primary-button"
             :isEnabled="!isProcessing"
-            @tap="chooseMedia"
+            @tap="uploadImage"
           />
           <Button
-            v-if="selectedMediaPath"
+            v-if="selectedImage"
             col="1"
             text="Clear"
             class="secondary-button"
-            @tap="clearMedia"
+            @tap="clearImage"
           />
         </GridLayout>
 
@@ -78,36 +78,14 @@
               @errorEvent="onCameraError"
             />
 
+            <!-- aspectFit so the whole photo (and every box) stays visible. -->
             <Image
-              v-else-if="inputMode === 'upload' && selectedMediaType === 'image' && selectedImage"
+              v-else-if="inputMode === 'upload' && selectedImage"
               rowSpan="3"
               :src="selectedImage"
-              stretch="aspectFill"
+              stretch="aspectFit"
               class="uploaded-image"
             />
-
-            <GridLayout
-              v-else-if="inputMode === 'upload' && selectedMediaType === 'video'"
-              rowSpan="3"
-              class="video-result-panel"
-            >
-              <StackLayout horizontalAlignment="center" verticalAlignment="center">
-                <Label text="VIDEO ANALYSIS" class="video-eyebrow" />
-                <Label :text="selectedMediaName" class="video-name" textWrap="true" />
-                <Label
-                  v-if="isProcessing"
-                  text="Analyzing up to five frames…"
-                  class="camera-message"
-                  textWrap="true"
-                />
-                <Label
-                  v-else-if="videoFrames.length"
-                  :text="videoSummary"
-                  class="camera-message"
-                  textWrap="true"
-                />
-              </StackLayout>
-            </GridLayout>
 
             <GridLayout
               v-else-if="inputMode === 'upload'"
@@ -115,36 +93,31 @@
               class="video-result-panel"
             >
               <StackLayout horizontalAlignment="center" verticalAlignment="center">
-                <Label text="Select a photo or video" class="camera-message" textWrap="true" />
+                <Label text="Tap Upload image to pick a photo" class="camera-message" textWrap="true" />
                 <Label
-                  text="Photos are analyzed as one image. Videos are sampled at up to five timestamps."
+                  text="YOLO draws a box around each person it finds, with its confidence."
                   class="camera-message"
                   textWrap="true"
                 />
-                <Label text="Images and videos: up to 20 MB · Videos: MP4, MOV, M4V, or 3GP, up to 2 minutes" class="video-hint" textWrap="true" />
               </StackLayout>
             </GridLayout>
 
             <AbsoluteLayout
-              v-if="inputMode === 'camera' || selectedMediaType === 'image'"
+              v-if="inputMode === 'camera' || selectedImage"
               rowSpan="3"
               class="detection-layer"
             >
               <GridLayout
                 v-for="(box, index) in projectedDetections"
-                :key="`${box.label}-${index}`"
+                :key="index"
                 :left="box.left"
                 :top="box.top"
                 :width="box.width"
                 :height="box.height"
-                :class="
-                  box.label === 'face'
-                    ? 'detection-frame face-frame'
-                    : 'detection-frame person-detection-frame'
-                "
+                class="detection-frame person-detection-frame"
               >
                 <Label
-                  :text="`${box.label.toUpperCase()} ${box.confidence.toFixed(2)}`"
+                  :text="`PERSON ${Math.round(box.confidence * 100)}%`"
                   class="detection-tag"
                   verticalAlignment="top"
                   horizontalAlignment="left"
@@ -153,7 +126,7 @@
             </AbsoluteLayout>
 
             <GridLayout
-              v-if="inputMode === 'camera' || selectedMediaType === 'image'"
+              v-if="inputMode === 'camera' || selectedImage"
               rowSpan="3"
               rows="auto, *, auto"
               class="camera-overlay"
@@ -233,7 +206,7 @@
             >
               <Label :text="detectionError" class="camera-message" textWrap="true" />
               <Button
-                v-if="inputMode === 'camera' || selectedMediaPath"
+                v-if="inputMode === 'camera' || selectedImage"
                 :text="inputMode === 'upload' ? 'Retry upload' : 'Retry detection'"
                 class="primary-button"
                 :isEnabled="!isProcessing"
@@ -254,24 +227,31 @@
 
 <script setup lang="ts">
 import { check, request } from '@nativescript-community/perms'
-import { File, ImageSource, getFileAccess } from '@nativescript/core'
+import { ImageSource } from '@nativescript/core'
 import type { EventData, ImageAsset, View } from '@nativescript/core'
-import { openFilePicker } from '@nativescript-community/ui-document-picker'
-import {
+import { ImagePickerMediaType, create as createImagePicker } from '@nativescript/imagepicker'
+// Type-only: the plugin itself is loaded lazily by registerElement in app.ts,
+// so the app still starts where its native code is missing (e.g. `ns preview`).
+import type {
   CameraPlus,
-  type ErrorEvent,
-  type PhotoCapturedEvent,
+  ErrorEvent,
+  PhotoCapturedEvent,
 } from '@nstudio/nativescript-camera-plus'
 import { computed, onMounted, ref, shallowRef, watch } from 'nativescript-vue'
 import AppHeader from '../components/AppHeader.vue'
 import { ApiError, api } from '../api'
-import type { Detection, VideoFrameDetection } from '../api/types'
-import { encodeBase64 } from '../media/base64'
+import type { DetectResponse, PersonDetection } from '../api/types'
 import { projectDetections } from '../vision/geometry'
 
 const props = defineProps<{ active: boolean }>()
 type PermissionState = 'checking' | 'granted' | 'denied' | 'error'
 type InputMode = 'upload' | 'camera'
+
+// Same strings as CameraPlus.photoCapturedEvent / CameraPlus.errorEvent.
+const PHOTO_CAPTURED_EVENT = 'photoCapturedEvent'
+const CAMERA_ERROR_EVENT = 'errorEvent'
+// Longest side of the image sent to the backend. Keeps uploads small and fast.
+const MAX_UPLOAD_SIDE = 1440
 
 const permissionState = ref<PermissionState>('checking')
 const permissionMessage = ref('Choose Live camera to request camera access.')
@@ -280,12 +260,8 @@ const isLive = ref(true)
 const isProcessing = ref(false)
 const captured = ref(false)
 const detectionError = ref('')
-const detections = ref<Detection[]>([])
-const selectedMediaPath = ref('')
-const selectedMediaName = ref('')
-const selectedMediaType = ref<'image' | 'video' | ''>('')
+const detections = ref<PersonDetection[]>([])
 const selectedImage = shallowRef<ImageSource | null>(null)
-const videoFrames = ref<VideoFrameDetection[]>([])
 const frameSize = ref({ width: 0, height: 0 })
 const stageSize = ref({ width: 0, height: 0 })
 const latencyMs = ref<number | null>(null)
@@ -302,116 +278,84 @@ const shouldDetect = computed(
     !detectionError.value,
 )
 const projectedDetections = computed(() =>
-  projectDetections(detections.value, frameSize.value, stageSize.value),
+  projectDetections(
+    detections.value,
+    frameSize.value,
+    stageSize.value,
+    inputMode.value === 'upload' ? 'fit' : 'fill',
+  ),
 )
-const faceCount = computed(() => detections.value.filter((item) => item.label === 'face').length)
-const personCount = computed(() => detections.value.filter((item) => item.label === 'person').length)
+const peopleText = computed(() => {
+  const count = detections.value.length
+  return `${count} ${count === 1 ? 'person' : 'people'} found`
+})
 const footerText = computed(() => {
   if (!props.active) return 'Camera stopped'
   if (inputMode.value === 'upload') {
-    if (isProcessing.value) return 'Analyzing uploaded media…'
-    if (selectedMediaType.value === 'video' && videoFrames.value.length) {
-      return `${videoFrames.value.length} video frames analyzed`
-    }
-    if (selectedMediaType.value === 'image' && selectedMediaPath.value) {
-      return `${faceCount.value} faces · ${personCount.value} people`
-    }
-    return 'Choose a photo or video to analyze'
+    if (isProcessing.value) return 'Running YOLO on your image…'
+    if (selectedImage.value) return peopleText.value
+    return 'Upload an image to analyze'
   }
   if (!cameraReady.value) return 'Starting camera…'
   if (!isLive.value) return 'Detection paused'
-  return `${faceCount.value} faces · ${personCount.value} people`
+  return peopleText.value
 })
 const latencyText = computed(() =>
-  inputMode.value === 'upload' && selectedMediaType.value === 'video' && latencyMs.value !== null
-    ? `${latencyMs.value}ms total`
-    : latencyMs.value === null
-      ? 'Waiting for detection'
-      : `${latencyMs.value}ms · CPU`,
+  latencyMs.value === null ? 'Waiting for detection' : `${latencyMs.value}ms · server`,
 )
-const videoSummary = computed(() => {
-  const faces = videoFrames.value.reduce(
-    (total, frame) => total + frame.detections.filter((item) => item.label === 'face').length,
-    0,
-  )
-  const people = videoFrames.value.reduce(
-    (total, frame) => total + frame.detections.filter((item) => item.label === 'person').length,
-    0,
-  )
-  return `${videoFrames.value.length} frames sampled · ${faces} face detections · ${people} person detections`
-})
 
 let pollTimer: ReturnType<typeof setTimeout> | undefined
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined
 let detectionGeneration = 0
 let cancelPendingCapture: (() => void) | undefined
-const MAX_UPLOAD_IMAGE_BYTES = 20_000_000
-const MAX_UPLOAD_VIDEO_BYTES = 20_000_000
 
 function errorText(error: unknown): string {
   if (error instanceof ApiError) return error.message
+  // fetch rejects with a TypeError when the server can't be reached at all.
+  if (error instanceof TypeError) {
+    return `Could not reach the backend at ${api.baseUrl}. Is uvicorn running, and can this device reach that address?`
+  }
   return error instanceof Error ? error.message : 'An unexpected camera or detection error occurred.'
 }
 
-function mediaExtension(path: string): string {
-  const name = path.split(/[\\/]/).pop()?.split(/[?#]/)[0] ?? ''
-  return name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? ''
+function showDetections(response: DetectResponse) {
+  detections.value = response.detections
+  frameSize.value = { width: response.image_width, height: response.image_height }
+  latencyMs.value = response.inference_ms
+  lastFrameTime.value = new Date().toLocaleTimeString()
 }
 
-function mediaName(path: string): string {
-  const rawName = path.split(/[\\/]/).pop()?.split(/[?#]/)[0] ?? ''
-  try {
-    return decodeURIComponent(rawName) || 'Selected media'
-  } catch {
-    return rawName || 'Selected media'
-  }
+function resetDetections() {
+  detections.value = []
+  frameSize.value = { width: 0, height: 0 }
+  latencyMs.value = null
 }
 
-function decodedPath(path: string): string {
-  try {
-    return decodeURI(path)
-  } catch {
-    return path
-  }
-}
-
-async function chooseMedia() {
+async function uploadImage() {
   inputMode.value = 'upload'
   detectionError.value = ''
 
   try {
-    const selection = await openFilePicker({
-      extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'mp4', 'mov', 'm4v', '3gp'],
-      multipleSelection: false,
+    const picker = createImagePicker({
+      mode: 'single',
+      mediaType: ImagePickerMediaType.Image,
+      android: { use_photo_picker: true },
     })
-    const selectedPath = selection.files[0]
-    if (!selectedPath) return
-    const pickedFile = File.fromPath(decodedPath(selectedPath), true)
-    const path = pickedFile.path
-
-    const extension = mediaExtension(pickedFile.name) || mediaExtension(path)
-    const imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'heic']
-    const videoExtensions = ['mp4', 'mov', 'm4v', '3gp']
-    if (!imageExtensions.includes(extension) && !videoExtensions.includes(extension)) {
-      throw new Error('Choose a JPG, PNG, WEBP, HEIC, MP4, MOV, M4V, or 3GP file.')
+    const access = await picker.authorize()
+    if (!access.authorized) {
+      throw new Error('Photo library access is needed to upload an image.')
     }
+    const [selection] = await picker.present()
+    if (!selection) return
 
     stopDetection()
-    selectedMediaPath.value = path
-    selectedMediaName.value = mediaName(pickedFile.name || path)
-    selectedMediaType.value = imageExtensions.includes(extension) ? 'image' : 'video'
-    selectedImage.value = null
-    detections.value = []
-    videoFrames.value = []
-    frameSize.value = { width: 0, height: 0 }
-    latencyMs.value = null
     isProcessing.value = true
+    resetDetections()
 
-    if (selectedMediaType.value === 'image') {
-      await analyzeUploadedImage(path)
-    } else {
-      await analyzeUploadedVideo(path, selectedMediaName.value)
-    }
+    const original = await ImageSource.fromAsset(selection.asset as ImageAsset)
+    // Show and analyze the same resized image, so box coordinates line up.
+    selectedImage.value = await original.resizeAsync(MAX_UPLOAD_SIDE)
+    await analyzeImage(selectedImage.value)
   } catch (error) {
     detectionError.value = errorText(error)
   } finally {
@@ -419,61 +363,19 @@ async function chooseMedia() {
   }
 }
 
-async function analyzeUploadedImage(path: string) {
-  const imageFile = File.fromPath(path, true)
-  if (imageFile.size > MAX_UPLOAD_IMAGE_BYTES) {
-    throw new Error('Images must be no larger than 20 MB.')
-  }
-  const image = await ImageSource.fromFile(imageFile.path)
-  if (!image) throw new Error('The selected image could not be opened.')
-
-  selectedImage.value = image
-  const resized = await image.resizeAsync(1440)
-  const imageBase64 = await resized.toBase64StringAsync('jpeg', 65)
-  const response = await api.detect({ image_base64: imageBase64 })
-  detections.value = response.detections
-  frameSize.value = { width: response.width, height: response.height }
-  latencyMs.value = response.latency_ms
-  lastFrameTime.value = new Date().toLocaleTimeString()
+async function analyzeImage(image: ImageSource) {
+  const imageBase64 = await image.toBase64StringAsync('jpeg', 80)
+  showDetections(await api.detect({ image_base64: imageBase64 }))
 }
 
-async function analyzeUploadedVideo(path: string, filename: string) {
-  const videoFile = File.fromPath(path, true)
-  if (videoFile.size <= 0) {
-    throw new Error('The selected video file is empty.')
-  }
-  if (videoFile.size > MAX_UPLOAD_VIDEO_BYTES) {
-    throw new Error('Videos must be no larger than 20 MB.')
-  }
-
-  const buffer = await getFileAccess().readBufferAsync(videoFile.path)
-  const response = await api.detectVideo({
-    filename,
-    video_base64: encodeBase64(new Uint8Array(buffer)),
-  })
-  videoFrames.value = response.frames
-  latencyMs.value = response.latency_ms
-  if (response.frames.length) {
-    const firstFrame = response.frames[0]
-    detections.value = firstFrame.detections
-    frameSize.value = { width: firstFrame.width, height: firstFrame.height }
-  }
-}
-
-function clearMedia() {
-  selectedMediaPath.value = ''
-  selectedMediaName.value = ''
-  selectedMediaType.value = ''
+function clearImage() {
   selectedImage.value = null
-  detections.value = []
-  videoFrames.value = []
-  frameSize.value = { width: 0, height: 0 }
-  latencyMs.value = null
+  resetDetections()
   detectionError.value = ''
 }
 
 function enableCamera() {
-  clearMedia()
+  clearImage()
   inputMode.value = 'camera'
   if (props.active) void requestCameraAccess()
 }
@@ -519,7 +421,6 @@ function onCameraUnloaded() {
   stopDetection()
   cameraReady.value = false
   cameraView.value = null
-  stageSize.value = { width: 0, height: 0 }
   if (inputMode.value === 'camera') detections.value = []
 }
 
@@ -534,8 +435,8 @@ function capturePreview(camera: CameraPlus): Promise<ImageAsset> {
 
     const cleanup = () => {
       if (timeout) clearTimeout(timeout)
-      camera.off(CameraPlus.photoCapturedEvent, onPhoto)
-      camera.off(CameraPlus.errorEvent, onError)
+      camera.off(PHOTO_CAPTURED_EVENT, onPhoto)
+      camera.off(CAMERA_ERROR_EVENT, onError)
       if (cancelPendingCapture === cancel) cancelPendingCapture = undefined
     }
     const onPhoto = (event: EventData) => {
@@ -552,8 +453,8 @@ function capturePreview(camera: CameraPlus): Promise<ImageAsset> {
       reject(new Error('Camera capture was cancelled.'))
     }
 
-    camera.on(CameraPlus.photoCapturedEvent, onPhoto)
-    camera.on(CameraPlus.errorEvent, onError)
+    camera.on(PHOTO_CAPTURED_EVENT, onPhoto)
+    camera.on(CAMERA_ERROR_EVENT, onError)
     cancelPendingCapture = cancel
     timeout = setTimeout(() => {
       cleanup()
@@ -589,10 +490,7 @@ async function analyzeFrame(generation: number): Promise<boolean> {
 
     if (generation !== detectionGeneration || !props.active) return false
 
-    detections.value = response.detections
-    frameSize.value = { width: response.width, height: response.height }
-    latencyMs.value = response.latency_ms
-    lastFrameTime.value = new Date().toLocaleTimeString()
+    showDetections(response)
     detectionError.value = ''
     return true
   } finally {
@@ -627,29 +525,14 @@ function startDetection() {
   pollTimer = setTimeout(() => void detectionTick(generation), 150)
 }
 
-function retryDetection() {
-  detectionError.value = ''
-}
-
 async function retryCurrentDetection() {
-  if (inputMode.value !== 'upload') {
-    retryDetection()
-    return
-  }
-  if (!selectedMediaPath.value || isProcessing.value) return
-
   detectionError.value = ''
+  if (inputMode.value !== 'upload' || !selectedImage.value || isProcessing.value) return
+
   isProcessing.value = true
-  detections.value = []
-  videoFrames.value = []
-  frameSize.value = { width: 0, height: 0 }
-  latencyMs.value = null
+  resetDetections()
   try {
-    if (selectedMediaType.value === 'image') {
-      await analyzeUploadedImage(selectedMediaPath.value)
-    } else if (selectedMediaType.value === 'video') {
-      await analyzeUploadedVideo(selectedMediaPath.value, selectedMediaName.value)
-    }
+    await analyzeImage(selectedImage.value)
   } catch (error) {
     detectionError.value = errorText(error)
   } finally {

@@ -1,21 +1,26 @@
-import type { Detection } from '../api/types'
+import type { PersonDetection } from '../api/types'
 
 export interface Size {
   width: number
   height: number
 }
 
-export interface ProjectedDetection extends Detection {
+export interface ProjectedDetection extends PersonDetection {
   left: number
   top: number
   width: number
   height: number
 }
 
+// How the image is stretched into the viewport, matching NativeScript's
+// Image `stretch` values: 'fill' = aspectFill (cropped), 'fit' = aspectFit (letterboxed).
+export type FitMode = 'fill' | 'fit'
+
 export function projectDetections(
-  detections: Detection[],
+  detections: PersonDetection[],
   imageSize: Size,
   viewportSize: Size,
+  mode: FitMode = 'fill',
 ): ProjectedDetection[] {
   if (
     imageSize.width <= 0 ||
@@ -26,10 +31,8 @@ export function projectDetections(
     return []
   }
 
-  const scale = Math.max(
-    viewportSize.width / imageSize.width,
-    viewportSize.height / imageSize.height,
-  )
+  const pick = mode === 'fill' ? Math.max : Math.min
+  const scale = pick(viewportSize.width / imageSize.width, viewportSize.height / imageSize.height)
   const offsetX = (viewportSize.width - imageSize.width * scale) / 2
   const offsetY = (viewportSize.height - imageSize.height * scale) / 2
 

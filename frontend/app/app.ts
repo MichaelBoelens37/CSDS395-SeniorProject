@@ -1,8 +1,13 @@
 import { createApp, registerElement } from 'nativescript-vue'
-import { CameraPlus } from '@nstudio/nativescript-camera-plus'
 import App from './App.vue'
 import './app.css'
 
-registerElement('CameraPlus', () => CameraPlus)
+// Loaded the first time a <CameraPlus> is shown, not at startup: the plugin
+// touches its native classes on import, which crashes apps that don't include
+// them (like the NativeScript Preview app used by `ns preview`).
+registerElement(
+  'CameraPlus',
+  () => require('@nstudio/nativescript-camera-plus').CameraPlus,
+)
 
 createApp(App).start()
