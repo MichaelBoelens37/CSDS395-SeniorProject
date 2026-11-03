@@ -12,5 +12,5 @@ function resolveBaseUrl(): string {
 }
 
 export const api = createApi(resolveBaseUrl())
-export { ApiError } from './client'
+export { ApiError, NetworkError } from './client'
 export type * from './types'

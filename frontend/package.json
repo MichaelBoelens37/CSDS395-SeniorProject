@@ -10,13 +10,17 @@
     "clean": "ns clean",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
-    "bundle:check": "nativescript-webpack build --env android"
+    "bundle:check": "nativescript-webpack build --env.android"
   },
   "dependencies": {
+    "@nativescript-community/perms": "^2.3.6",
     "@nativescript/core": "~9.1.0",
+    "@nativescript/imagepicker": "^5.0.0",
+    "@nstudio/nativescript-camera-plus": "^6.0.1",
     "nativescript-vue": "^3.1.2"
   },
   "devDependencies": {
+    "@nativescript/preview-cli": "1.0.15",
     "@nativescript/tailwind": "^4.0.0",
     "@nativescript/types": "~9.0.0",
     "@nativescript/webpack": "~5.0.31",
