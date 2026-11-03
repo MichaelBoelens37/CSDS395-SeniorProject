@@ -13,3 +13,23 @@ export interface EchoResponse {
   message: string
   length: number
 }
+
+export interface DetectRequest {
+  image_base64: string
+}
+
+export interface Detection {
+  label: 'face' | 'person'
+  confidence: number
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+export interface DetectResponse {
+  width: number
+  height: number
+  detections: Detection[]
+  latency_ms: number
+}

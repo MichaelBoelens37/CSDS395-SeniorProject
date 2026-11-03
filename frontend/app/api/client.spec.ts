@@ -37,10 +37,26 @@ describe('api client', () => {
     expect(JSON.parse(init.body as string)).toEqual({ message: 'hi' })
   })
 
+  it('sends an encoded camera frame and parses detections', async () => {
+    const body = {
+      width: 640,
+      height: 480,
+      detections: [{ label: 'face', confidence: 0.9, x1: 1, y1: 2, x2: 30, y2: 40 }],
+      latency_ms: 52.3,
+    }
+    const fetchMock = mockFetch(200, body)
+    await expect(api.detect({ image_base64: 'jpeg-data' })).resolves.toEqual(body)
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('http://example.test:8000/api/detect')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ image_base64: 'jpeg-data' })
+  })
+
   it('throws ApiError with the status on a non-2xx response', async () => {
     mockFetch(422, { detail: 'bad input' })
     const err = await api.echo({ message: '' }).catch((e) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect(err.status).toBe(422)
+    expect(err.message).toBe('bad input')
   })
 })
