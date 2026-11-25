@@ -96,6 +96,14 @@ python scripts/detect_image.py path/to/photo.jpg --condition "black hoodie"
 
 **Using the Android emulator's camera:** in Android Studio → Device Manager → edit the device → *Advanced Settings* → set *Back camera* to *Webcam0* to use your laptop's webcam.
 
+## Pattern previews
+Install the image-processing dependency and run the script from any working directory:
+```bash
+python -m pip install -r patterncreation/requirements.txt
+python patterncreation/castPatterns.py
+```
+The script composites all ten patterns onto every photo in `patterncreation/baseimages/` and saves labeled PNGs in `patterncreation/outputs/`.
+
 Settings (env vars or `backend/.env`): `YOLO_MODEL_PATH`, `DETECTION_CONFIDENCE` (default 0.25), `DETECTIONS_CSV_PATH`, `MAX_IMAGE_BYTES`.
 
 ## Tests and checks
