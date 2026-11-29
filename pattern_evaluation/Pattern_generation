@@ -26,9 +26,9 @@ and then:
       pattern x situation heatmap
 
 Run
-  python person_detection_pattern_generation.py                 # 60 photos
-  python person_detection_pattern_generation.py --max-images 0  # all of them
-  python person_detection_pattern_generation.py --region person # pattern on the whole body, not just the shirt
+  python person_detection_pattern_generation.py                   # ALL photos (default)
+  python person_detection_pattern_generation.py --max-images 300  # quicker run on a random 300
+  python person_detection_pattern_generation.py --region person   # pattern on the whole body, not just the shirt
 
 This studies YOLO's robustness on our own images and model. It is not for
 evading real-world systems.
@@ -210,27 +210,74 @@ def p_gradient(rng, c1, c2):
     return (np.array(c1, np.float32) * (1 - t) + np.array(c2, np.float32) * t).astype(np.uint8)
 
 
+def p_twotone_noise(rng, c1, c2):
+    """Per-pixel binary noise: the highest-frequency pattern possible."""
+    return _fill(rng.integers(0, 2, (TILE, TILE)).astype(bool), c1, c2)
+
+
+def p_rings(rng, spacing, c1, c2):
+    """Concentric circles."""
+    xx, yy = _grid()
+    d = np.sqrt((xx - TILE / 2) ** 2 + (yy - TILE / 2) ** 2)
+    return _fill(((d // spacing) % 2).astype(bool), c1, c2)
+
+
+def p_confetti(rng, bg, palette, n=90, radius=4):
+    """Small multi-colour specks scattered on a background."""
+    out = np.full((TILE, TILE, 3), bg, np.uint8)
+    for _ in range(n):
+        c = [int(v) for v in palette[rng.integers(len(palette))]]
+        cv2.circle(out, (int(rng.integers(TILE)), int(rng.integers(TILE))), radius, c, -1)
+    return out
+
+
 # BGR colours
 BLK, WHT, GRY = (20, 20, 20), (235, 235, 235), (128, 128, 128)
 RED, GRN, BLU = (40, 40, 200), (50, 170, 60), (200, 120, 40)
+YEL, MAG, CYA = (40, 200, 230), (200, 60, 180), (200, 180, 40)
 KHAKI = [(70, 90, 80), (110, 130, 115), (60, 70, 60), (150, 160, 140)]
 FLORAL = [(90, 90, 210), (70, 160, 70), (200, 170, 90), (180, 120, 190)]
+CONFETTI = [RED, GRN, BLU, YEL, MAG, CYA, BLK]
 
 
 def build_patterns():
-    """name -> TILE x TILE BGR tile, generated once with a fixed seed for comparability."""
+    """name -> TILE x TILE BGR tile, generated once with a fixed seed for comparability.
+    Grouped by family so the ranking shows WHICH KIND of pattern works, not just one example:
+    solids (control), stripes (frequency + colour), checkerboards (scale), dots, noise/blocks
+    (disruptive), camo/organic, and structured prints."""
     r = np.random.default_rng(0)
     specs = {
+        # --- solid colours: the control. If these do nothing, the EFFECT is the PATTERN, not just covering the shirt.
         "solid black": lambda: p_solid(r, BLK),
         "solid white": lambda: p_solid(r, WHT),
+        "solid grey": lambda: p_solid(r, GRY),
         "solid red": lambda: p_solid(r, RED),
+        "solid green": lambda: p_solid(r, GRN),
+        "solid blue": lambda: p_solid(r, BLU),
+        # --- stripes: vary frequency, angle and whether the contrast is in brightness or just colour
+        "wide stripes": lambda: p_stripes(r, 36, 0, BLK, WHT),
         "horizontal stripes": lambda: p_stripes(r, 18, 0, BLK, WHT),
         "vertical stripes": lambda: p_stripes(r, 18, 90, BLK, WHT),
+        "diagonal stripes": lambda: p_stripes(r, 16, 45, BLK, WHT),
         "thin stripes": lambda: p_stripes(r, 6, 45, BLK, WHT),
+        "very thin stripes": lambda: p_stripes(r, 3, 0, BLK, WHT),
+        "red-green stripes": lambda: p_stripes(r, 14, 0, RED, GRN),   # colour contrast, low brightness contrast
+        # --- checkerboards: vary the scale
+        "large checkerboard": lambda: p_checker(r, 40, BLK, WHT),
         "checkerboard": lambda: p_checker(r, 20, BLK, WHT),
+        "fine checkerboard": lambda: p_checker(r, 8, BLK, WHT),
+        # --- dots and rings
         "polka dots": lambda: p_dots(r, 34, 11, WHT, RED),
+        "dense dots": lambda: p_dots(r, 16, 6, WHT, BLK),
+        "concentric rings": lambda: p_rings(r, 12, BLK, WHT),
+        # --- disruptive / high-frequency: the ones expected to hurt most
+        "coarse blocks": lambda: p_blocks(r, 4),
         "random blocks": lambda: p_blocks(r, 8),
+        "fine blocks": lambda: p_blocks(r, 16),
+        "two-tone noise": lambda: p_twotone_noise(r, BLK, WHT),
         "high-freq noise": lambda: p_hf_noise(r),
+        "confetti": lambda: p_confetti(r, WHT, CONFETTI),
+        # --- organic / structured prints
         "camouflage": lambda: p_camo(r, KHAKI),
         "floral": lambda: p_floral(r, WHT, FLORAL),
         "plaid": lambda: p_plaid(r, (60, 80, 150), WHT, BLK),
@@ -492,7 +539,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
-    ap.add_argument("--max-images", type=int, default=60, help="VITON photos to use (0 = all)")
+    ap.add_argument("--max-images", type=int, default=0,
+                    help="VITON photos to use. 0 = ALL of them (default). Set e.g. 300 for a faster run.")
     ap.add_argument("--region", choices=["clothes", "person"], default="clothes",
                     help="put the pattern on the clothing only, or the whole body")
     ap.add_argument("--flat", action="store_true", help="paste patterns flat (don't keep fabric shading)")
@@ -509,6 +557,11 @@ def main():
     df = catalog(args.data_dir, args.max_images or None, args.seed)
     detector = Detector(args.yolo_weights, device=args.device)
     patterns = build_patterns()
+    n_infer = len(df) * (len(patterns) + 1)
+    print(f"  {len(patterns)} patterns x {len(df)} photos ~= {n_infer:,} YOLO passes.")
+    if not args.max_images:
+        print("  (running on ALL images; this is fast on a GPU but can take a while on CPU, "
+              "pass --max-images 300 for a quicker run)")
     res = run_experiment(df, detector, patterns, region_ids, keep_shading, args.seed)
     res.to_csv(out / "pattern_results.csv", index=False)
 
