@@ -1,0 +1,6 @@
+sqlalchemy>=2.0.0
+psycopg2
+pydantic-settings>=2,<3
+alembic>=1.13,<2
+uvicorn[standard]
+fastapi

@@ -1,0 +1,6 @@
+# The person-detection model behind POST /api/detect.
+# Large download (PyTorch), so CI doesn't install it; detection tests that
+# need it are skipped there. Install on any machine that serves the app:
+#   pip install -r requirements-vision.txt
+# Same version range as personDetect/requirements.txt.
+ultralytics>=8.3,<9
