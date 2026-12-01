@@ -1,6 +1,6 @@
 <template>
   <GridLayout rows="auto, *">
-    <AppHeader row="0" title="Vision" />
+    <AppHeader row="0" title="Scan" />
 
     <ScrollView row="1">
       <StackLayout class="screen-content">

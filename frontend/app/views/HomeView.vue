@@ -1,133 +1,70 @@
 <template>
-    <GridLayout rows="auto, *">
-      <AppHeader row="0" />
+  <GridLayout rows="auto, *" class="screen-root">
+    <AppHeader row="0" title="Home" />
 
-      <ScrollView row="1">
-        <StackLayout class="screen-content">
-          <GridLayout columns="*, auto" class="vision-title-row">
-            <StackLayout col="0">
-              <Label text="PEOPLE ONLY" class="eyebrow" />
-              <Label text="Find people" class="screen-title" />
+    <ScrollView row="1">
+      <StackLayout class="screen-content">
+        <GridLayout columns="auto, *, auto" class="account-card">
+          <GridLayout col="0" width="56" height="56" class="account-avatar">
+            <Label text="◯" class="account-avatar-text" />
+          </GridLayout>
+
+          <StackLayout col="1" class="account-copy">
+            <Label text="Your account" class="account-title" />
+            <Label
+              text="Person detection · Blocked Plus"
+              class="account-detail"
+            />
+          </StackLayout>
+
+          <Label col="2" text="›" class="chevron" />
+        </GridLayout>
+
+        <Label text="SETTINGS" class="settings-heading" />
+
+        <StackLayout class="settings-card">
+          <GridLayout
+            v-for="(row, index) in rows"
+            :key="row.label"
+            columns="auto, *, auto"
+            :class="index === 0 ? 'settings-row' : 'settings-row settings-row-border'"
+            @tap="selectedSetting = row.label"
+          >
+            <GridLayout col="0" width="36" height="36" class="settings-icon-box">
+              <Label :text="row.icon" class="settings-icon" />
+            </GridLayout>
+
+            <StackLayout col="1" class="settings-copy">
+              <Label :text="row.label" class="settings-label" />
+              <Label :text="row.detail" class="settings-detail" />
             </StackLayout>
 
-            <Label
-              col="1"
-              :text="isLive ? '●  LIVE' : '●  PAUSED'"
-              class="status-pill"
-              verticalAlignment="bottom"
-            />
-          </GridLayout>
-
-          <Label text="Person mode" class="mode-pill" />
-
-          <GridLayout rows="*, auto" class="camera-card">
-            <GridLayout row="0" class="camera-stage">
-              <Image
-                :src="personImage"
-                stretch="aspectFill"
-                class="camera-image"
-                :opacity="isLive ? 1 : 0.55"
-              />
-
-              <GridLayout rows="auto, *, auto" class="camera-overlay">
-                <Label
-                  row="0"
-                  :text="`${isLive ? 'LIVE' : 'PAUSED'} · 10:42:18`"
-                  class="camera-timestamp"
-                />
-
-                <GridLayout
-                  v-if="isLive"
-                  row="1"
-                  width="42%"
-                  height="70%"
-                  class="person-frame"
-                  horizontalAlignment="center"
-                  verticalAlignment="center"
-                >
-                  <Label
-                    text="PERSON FOUND"
-                    class="person-found"
-                    verticalAlignment="top"
-                    horizontalAlignment="center"
-                  />
-                </GridLayout>
-
-                <GridLayout
-                  v-if="captured"
-                  rowSpan="3"
-                  class="snapshot-overlay"
-                >
-                  <Label
-                    text="✓  Snapshot saved"
-                    class="snapshot-toast"
-                    horizontalAlignment="center"
-                    verticalAlignment="center"
-                  />
-                </GridLayout>
-
-                <GridLayout
-                  row="2"
-                  columns="auto, auto, auto"
-                  class="camera-controls"
-                  horizontalAlignment="center"
-                >
-                  <Button
-                    col="0"
-                    :text="isLive ? 'Ⅱ' : '▶'"
-                    class="camera-control"
-                    @tap="isLive = !isLive"
-                  />
-                  <Button
-                    col="1"
-                    text="●"
-                    class="camera-control camera-control-primary"
-                    @tap="takeSnapshot"
-                  />
-                  <Button col="2" text="⛶" class="camera-control" />
-                </GridLayout>
-              </GridLayout>
-            </GridLayout>
-
-            <GridLayout row="1" columns="*, auto" class="camera-footer">
-              <Label
-                col="0"
-                :text="isLive ? '1 person detected' : 'Detection paused'"
-                class="camera-footer-text"
-              />
-              <Label
-                col="1"
-                text="People only · 42ms"
-                class="camera-footer-accent"
-              />
-            </GridLayout>
+            <Label col="2" text="›" class="chevron" />
           </GridLayout>
         </StackLayout>
-      </ScrollView>
-    </GridLayout>
+
+        <Label
+          v-if="selectedSetting"
+          :text="`${selectedSetting} selected`"
+          class="settings-selection"
+        />
+
+        <Label text="Blocked 2.4.0" class="version-label" />
+      </StackLayout>
+    </ScrollView>
+  </GridLayout>
 </template>
 
 <script setup lang="ts">
-import { ref } from "nativescript-vue";
-import AppHeader from "../components/AppHeader.vue";
+import { ref } from 'nativescript-vue'
+import AppHeader from '../components/AppHeader.vue'
 
-const personImage =
-  "https://images.unsplash.com/photo-1645119636648-dfd16b047088?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=1200";
+const rows = [
+  { icon: '✓', label: 'Privacy & security', detail: 'Encryption and data' },
+  { icon: '⌁', label: 'Camera', detail: 'Person mode connected' },
+  { icon: '☾', label: 'Appearance', detail: 'System default' },
+  { icon: '?', label: 'Help & support', detail: 'Guides and contact' },
+]
 
-const isLive = ref(true);
-const captured = ref(false);
-
-let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
-
-function takeSnapshot() {
-  captured.value = true;
-
-  if (snapshotTimer) {
-    clearTimeout(snapshotTimer);
-  }
-
-  snapshotTimer = setTimeout(() => {
-    captured.value = false;
-  }, 1600);
-}
+const selectedSetting = ref('')
 </script>

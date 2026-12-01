@@ -8,11 +8,6 @@
         :visibility="activeTab === 'vision' ? 'visible' : 'collapse'"
       />
 
-      <ShopView
-        row="0"
-        :visibility="activeTab === 'shop' ? 'visible' : 'collapse'"
-      />
-
       <HomeView
         row="0"
         :visibility="activeTab === 'home' ? 'visible' : 'collapse'"
@@ -33,10 +28,9 @@ import { ref } from "nativescript-vue";
 
 import BottomNav from "./components/BottomNav.vue";
 import VisionView from "./views/VisionView.vue";
-import ShopView from "./views/ShopView.vue";
 import HomeView from "./views/HomeView.vue";
 
-type AppTab = "vision" | "shop" | "home";
+type AppTab = "vision" | "home";
 
 const activeTab = ref<AppTab>("vision");
 
@@ -44,3 +38,4 @@ function changeTab(tab: AppTab) {
   activeTab.value = tab;
 }
 </script>
+

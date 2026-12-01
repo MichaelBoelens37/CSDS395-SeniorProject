@@ -1,25 +1,16 @@
 <template>
-  <GridLayout columns="*, *, *" class="bottom-nav">
+  <GridLayout columns="*, *" class="bottom-nav">
     <StackLayout
       col="0"
       :class="tabClass('vision')"
       @tap="select('vision')"
     >
       <Label text="◉" class="nav-icon" />
-      <Label text="Vision" class="nav-label" />
+      <Label text="Scan" class="nav-label" />
     </StackLayout>
 
     <StackLayout
       col="1"
-      :class="tabClass('shop')"
-      @tap="select('shop')"
-    >
-      <Label text="▣" class="nav-icon" />
-      <Label text="Shop" class="nav-label" />
-    </StackLayout>
-
-    <StackLayout
-      col="2"
       :class="tabClass('home')"
       @tap="select('home')"
     >
@@ -30,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-export type AppTab = "vision" | "shop" | "home";
+export type AppTab = "vision" | "home";
 
 const props = defineProps<{
   activeTab: AppTab;
