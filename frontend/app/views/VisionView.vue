@@ -1,261 +1,623 @@
 <template>
-    <GridLayout rows="auto, *">
-      <AppHeader row="0" />
+  <GridLayout rows="auto, *">
+    <AppHeader row="0" title="Vision" />
 
-      <ScrollView row="1">
-        <StackLayout class="screen-content">
-          <GridLayout columns="*, auto" class="vision-title-row">
-            <StackLayout col="0">
-              <Label text="PEOPLE ONLY" class="eyebrow" />
-              <Label text="Find people" class="screen-title" />
-            </StackLayout>
+    <ScrollView row="1">
+      <StackLayout class="screen-content">
+        <GridLayout columns="*, auto" class="vision-title-row">
+          <StackLayout col="0">
+            <Label text="YOLO PERSON DETECTION" class="eyebrow" />
+            <Label text="Live vision" class="screen-title" />
+          </StackLayout>
 
-            <Label
-              col="1"
-              :text="`●  ${phaseLabel}`"
-              class="status-pill"
-              verticalAlignment="bottom"
+          <Label
+            col="1"
+            :text="inputMode === 'camera' ? (isLive ? '●  LIVE' : '●  PAUSED') : '●  UPLOAD'"
+            class="status-pill"
+            verticalAlignment="bottom"
+          />
+        </GridLayout>
+
+        <Label text="Person mode" class="mode-pill" />
+
+        <GridLayout columns="*, *" class="input-mode-switch">
+          <Button
+            col="0"
+            text="Upload"
+            :isEnabled="!isProcessing"
+            :class="inputMode === 'upload' ? 'mode-button mode-button-active' : 'mode-button'"
+            @tap="inputMode = 'upload'"
+          />
+          <Button
+            col="1"
+            text="Live camera"
+            :isEnabled="!isProcessing"
+            :class="inputMode === 'camera' ? 'mode-button mode-button-active' : 'mode-button'"
+            @tap="enableCamera"
+          />
+        </GridLayout>
+
+        <GridLayout v-if="inputMode === 'upload'" columns="*, auto" class="upload-actions">
+          <Button
+            col="0"
+            text="Upload image"
+            class="primary-button"
+            :isEnabled="!isProcessing"
+            @tap="uploadImage"
+          />
+          <Button
+            v-if="selectedImage"
+            col="1"
+            text="Clear"
+            class="secondary-button"
+            @tap="clearImage"
+          />
+        </GridLayout>
+
+        <GridLayout rows="*, auto" class="camera-card">
+          <GridLayout
+            row="0"
+            rows="auto, *, auto"
+            class="camera-stage"
+            @layoutChanged="updateStageSize"
+          >
+            <LiveCamera
+              v-if="isIOS && inputMode === 'camera' && active && permissionState === 'granted'"
+              rowSpan="3"
+              class="camera-preview"
+              @loaded="onCameraLoaded"
+              @unloaded="onCameraUnloaded"
+              @errorEvent="onCameraError"
             />
-          </GridLayout>
 
-          <Label text="Person mode" class="mode-pill" />
+            <CameraPlus
+              v-else-if="inputMode === 'camera' && active && permissionState === 'granted'"
+              rowSpan="3"
+              width="100%"
+              height="100%"
+              class="camera-preview"
+              :confirmPhotos="false"
+              :saveToGallery="false"
+              :showCaptureIcon="false"
+              :showFlashIcon="false"
+              :showGalleryIcon="false"
+              :showToggleIcon="false"
+              @loaded="onCameraLoaded"
+              @unloaded="onCameraUnloaded"
+              @errorEvent="onCameraError"
+            />
 
-          <GridLayout rows="*, auto" class="camera-card">
-            <GridLayout row="0" class="camera-stage" @layoutChanged="onStageLayout">
-              <Image
-                v-if="photo"
-                :src="photo"
-                :stretch="STRETCH"
-                class="camera-image"
-              />
-              <Label
-                v-else
-                text="Tap ● to take a photo"
-                class="camera-empty-hint"
-                horizontalAlignment="center"
-                verticalAlignment="center"
-              />
+            <!-- aspectFit so the whole photo (and every box) stays visible. -->
+            <Image
+              v-else-if="inputMode === 'upload' && selectedImage"
+              rowSpan="3"
+              :src="selectedImage"
+              stretch="aspectFit"
+              class="uploaded-image"
+            />
 
-              <!-- Detected people, positioned over the photo. -->
-              <AbsoluteLayout v-if="photo && result">
-                <GridLayout
-                  v-for="(box, index) in overlayBoxes"
-                  :key="index"
-                  :left="box.left"
-                  :top="box.top"
-                  :width="box.width"
-                  :height="box.height"
-                  class="detection-box"
-                >
-                  <Label
-                    :text="box.label"
-                    class="detection-tag"
-                    verticalAlignment="top"
-                    horizontalAlignment="left"
-                  />
-                </GridLayout>
-              </AbsoluteLayout>
-
-              <GridLayout rows="auto, *, auto" class="camera-overlay">
+            <GridLayout
+              v-else-if="inputMode === 'upload'"
+              rowSpan="3"
+              class="video-result-panel"
+            >
+              <StackLayout horizontalAlignment="center" verticalAlignment="center">
+                <Label text="Tap Upload image to pick a photo" class="camera-message" textWrap="true" />
                 <Label
-                  row="0"
-                  :text="`${phaseLabel} · ${capturedAtLabel}`"
-                  class="camera-timestamp"
+                  text="YOLO draws a box around each person it finds, with its confidence."
+                  class="camera-message"
+                  textWrap="true"
                 />
+              </StackLayout>
+            </GridLayout>
 
-                <GridLayout
-                  v-if="isBusy"
-                  rowSpan="3"
-                  class="snapshot-overlay"
-                >
-                  <Label
-                    :text="phase === 'capturing' ? 'Opening camera…' : 'Analyzing…'"
-                    class="snapshot-toast"
-                    horizontalAlignment="center"
-                    verticalAlignment="center"
-                  />
-                </GridLayout>
+            <AbsoluteLayout
+              v-if="inputMode === 'camera' || selectedImage"
+              rowSpan="3"
+              class="detection-layer"
+            >
+              <GridLayout
+                v-for="(box, index) in projectedDetections"
+                :key="index"
+                :left="box.left"
+                :top="box.top"
+                :width="box.width"
+                :height="box.height"
+                class="detection-frame person-detection-frame"
+              >
+                <Label
+                  :text="`PERSON ${Math.round(box.confidence * 100)}%`"
+                  class="detection-tag"
+                  verticalAlignment="top"
+                  horizontalAlignment="left"
+                />
+              </GridLayout>
+            </AbsoluteLayout>
 
-                <GridLayout
-                  row="2"
-                  columns="auto, auto, auto"
-                  class="camera-controls"
+            <GridLayout
+              v-if="inputMode === 'camera' || selectedImage"
+              rowSpan="3"
+              rows="auto, *, auto"
+              class="camera-overlay"
+            >
+              <Label
+                row="0"
+                :text="inputMode === 'camera' ? `${isLive ? 'LIVE' : 'PAUSED'} · ${lastFrameTime || 'Waiting for frame'}` : 'UPLOADED IMAGE'"
+                class="camera-timestamp"
+              />
+
+              <GridLayout
+                v-if="captured"
+                rowSpan="3"
+                class="snapshot-overlay"
+              >
+                <Label
+                  text="✓  Frame analyzed"
+                  class="snapshot-toast"
                   horizontalAlignment="center"
-                >
-                  <Button
-                    col="0"
-                    text="↺"
-                    class="camera-control"
-                    :isEnabled="!isBusy && photo !== null"
-                    @tap="clearPhoto"
-                  />
-                  <Button
-                    col="1"
-                    text="●"
-                    class="camera-control camera-control-primary"
-                    :isEnabled="!isBusy"
-                    @tap="captureAndDetect"
-                  />
-                  <Button col="2" text="⛶" class="camera-control" />
-                </GridLayout>
+                  verticalAlignment="center"
+                />
+              </GridLayout>
+
+              <GridLayout
+                v-if="inputMode === 'camera'"
+                row="2"
+                columns="auto, auto"
+                class="camera-controls"
+                horizontalAlignment="center"
+              >
+                <Button
+                  col="0"
+                  :text="isLive ? 'Ⅱ' : '▶'"
+                  class="camera-control"
+                  @tap="isLive = !isLive"
+                />
+                <Button
+                  col="1"
+                  text="●"
+                  class="camera-control camera-control-primary"
+                  :isEnabled="permissionState === 'granted' && !isProcessing"
+                  @tap="takeSnapshot"
+                />
               </GridLayout>
             </GridLayout>
 
-            <GridLayout row="1" columns="*, auto" class="camera-footer">
-              <Label
-                col="0"
-                :text="footerText"
-                textWrap="true"
-                :class="phase === 'error' ? 'camera-footer-text camera-footer-error' : 'camera-footer-text'"
-              />
-              <Label
-                col="1"
-                :text="result ? `People only · ${result.inference_ms}ms` : 'People only'"
-                class="camera-footer-accent"
+            <GridLayout
+              v-if="inputMode === 'camera' && permissionState !== 'granted'"
+              rowSpan="3"
+              class="permission-panel"
+            >
+              <StackLayout
+                horizontalAlignment="center"
+                verticalAlignment="center"
+                class="permission-content"
+              >
+                <Label
+                  :text="permissionMessage"
+                  class="camera-message"
+                  textWrap="true"
+                  horizontalAlignment="center"
+                />
+                <Button
+                  v-if="permissionState === 'denied' && isIOS"
+                  text="Open Settings"
+                  class="primary-button"
+                  @tap="openAppSettings"
+                />
+                <Button
+                  v-else-if="permissionState === 'denied' || permissionState === 'error'"
+                  text="Allow camera"
+                  class="primary-button"
+                  @tap="requestCameraAccess"
+                />
+              </StackLayout>
+            </GridLayout>
+
+            <GridLayout
+              v-if="detectionError"
+              row="1"
+              class="detection-error"
+              verticalAlignment="top"
+            >
+              <Label :text="detectionError" class="camera-message" textWrap="true" />
+              <Button
+                v-if="inputMode === 'camera' || selectedImage"
+                :text="inputMode === 'upload' ? 'Retry upload' : 'Retry detection'"
+                class="primary-button"
+                :isEnabled="!isProcessing"
+                @tap="retryCurrentDetection"
               />
             </GridLayout>
           </GridLayout>
 
-          <Label text="TEST CONDITION" class="eyebrow condition-heading" />
-          <TextField
-            v-model="condition"
-            hint="e.g. black hoodie, indoor"
-            maxLength="100"
-            returnKeyType="done"
-            class="condition-input"
-          />
-          <Label
-            :text="`Saved with each photo · session ${sessionId}`"
-            class="condition-note"
-          />
-        </StackLayout>
-      </ScrollView>
-    </GridLayout>
+          <GridLayout row="1" columns="*, auto" class="camera-footer">
+            <Label col="0" :text="footerText" class="camera-footer-text" />
+            <Label col="1" :text="latencyText" class="camera-footer-accent" />
+          </GridLayout>
+        </GridLayout>
+      </StackLayout>
+    </ScrollView>
+  </GridLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "nativescript-vue";
-import type { EventData, ImageSource, View } from "@nativescript/core";
-import AppHeader from "../components/AppHeader.vue";
-import { api, type DetectResponse } from "../api";
-import { capturePhoto, CameraError } from "../vision/camera";
-import {
-  describeDetectError,
-  makeSessionId,
-  mapBoxesToView,
-  summarizeDetections,
-  type Size,
-  type Stretch,
-} from "../vision/overlay";
+import { check, request } from '@nativescript-community/perms'
+import { ImageSource, isIOS } from '@nativescript/core'
+import type { EventData, ImageAsset, View } from '@nativescript/core'
+import { ImagePickerMediaType, create as createImagePicker } from '@nativescript/imagepicker'
+// Type-only: the plugin itself is loaded lazily by registerElement in app.ts,
+// so the app still starts where its native code is missing (e.g. `ns preview`).
+import type {
+  CameraPlus,
+  ErrorEvent,
+  PhotoCapturedEvent,
+} from '@nstudio/nativescript-camera-plus'
+// Type-only for the same reason: <LiveCamera> is a registered element, and a
+// value import would make Vue treat it as a component.
+import type { LiveCamera } from '../vision/live-camera'
+import { openAppSettings, requestCameraPermission } from '../vision/live-camera'
+import { computed, onMounted, ref, shallowRef, watch } from 'nativescript-vue'
+import AppHeader from '../components/AppHeader.vue'
+import { ApiError, NetworkError, api } from '../api'
+import type { DetectResponse, PersonDetection } from '../api/types'
+import { projectDetections } from '../vision/geometry'
 
-type Phase = "ready" | "capturing" | "analyzing" | "done" | "error";
+const props = defineProps<{ active: boolean }>()
+type PermissionState = 'checking' | 'granted' | 'denied' | 'error'
+type InputMode = 'upload' | 'camera'
 
-// The overlay math has to use the same stretch mode as the <Image>.
-const STRETCH: Stretch = "aspectFill";
+// Same strings as CameraPlus.photoCapturedEvent / CameraPlus.errorEvent.
+const PHOTO_CAPTURED_EVENT = 'photoCapturedEvent'
+const CAMERA_ERROR_EVENT = 'errorEvent'
+// Longest side of the image sent to the backend. Keeps uploads small and fast.
+const MAX_UPLOAD_SIDE = 1440
 
-// One id per app launch; the backend writes it to every CSV row.
-const sessionId = makeSessionId(new Date());
+const permissionState = ref<PermissionState>('checking')
+const permissionMessage = ref('Choose Live camera to request camera access.')
+const inputMode = ref<InputMode>('upload')
+const isLive = ref(true)
+const isProcessing = ref(false)
+const captured = ref(false)
+const detectionError = ref('')
+const detections = ref<PersonDetection[]>([])
+const selectedImage = shallowRef<ImageSource | null>(null)
+const frameSize = ref({ width: 0, height: 0 })
+const stageSize = ref({ width: 0, height: 0 })
+const latencyMs = ref<number | null>(null)
+const lastFrameTime = ref('')
 
-const phase = ref<Phase>("ready");
-// shallowRef: Vue shouldn't make a native image object deeply reactive.
-const photo = shallowRef<ImageSource | null>(null);
-const result = ref<DetectResponse | null>(null);
-const errorMessage = ref("");
-const capturedAt = ref<Date | null>(null);
-const condition = ref("");
-const stageSize = ref<Size>({ width: 0, height: 0 });
-
-const isBusy = computed(() => phase.value === "capturing" || phase.value === "analyzing");
-
-const phaseLabel = computed(() => {
-  switch (phase.value) {
-    case "capturing":
-      return "CAMERA";
-    case "analyzing":
-      return "ANALYZING";
-    case "done":
-      return "RESULT";
-    case "error":
-      return "ERROR";
-    default:
-      return "READY";
-  }
-});
-
-const capturedAtLabel = computed(() =>
-  capturedAt.value ? capturedAt.value.toLocaleTimeString() : "--:--:--",
-);
-
-const overlayBoxes = computed(() => {
-  if (!result.value) return [];
-  return mapBoxesToView(
-    result.value.detections,
-    { width: result.value.image_width, height: result.value.image_height },
+// LiveCamera on iOS (works in `ns preview`); CameraPlus on Android (needs a full build).
+type CameraView = LiveCamera | CameraPlus
+const cameraView = shallowRef<CameraView | null>(null)
+const cameraReady = ref(false)
+const shouldDetect = computed(
+  () =>
+    inputMode.value === 'camera' &&
+    props.active &&
+    isLive.value &&
+    cameraReady.value &&
+    !detectionError.value,
+)
+const projectedDetections = computed(() =>
+  projectDetections(
+    detections.value,
+    frameSize.value,
     stageSize.value,
-    STRETCH,
-  );
-});
-
+    inputMode.value === 'upload' ? 'fit' : 'fill',
+  ),
+)
+const peopleText = computed(() => {
+  const count = detections.value.length
+  return `${count} ${count === 1 ? 'person' : 'people'} found`
+})
 const footerText = computed(() => {
-  if (phase.value === "error") return errorMessage.value;
-  if (phase.value === "analyzing") return "Sending photo to the detector…";
-  if (!result.value) return "Take a photo to detect people";
-  const summary = summarizeDetections(result.value.person_count);
-  return result.value.logged ? summary : `${summary} · not saved to CSV`;
-});
-
-function onStageLayout(args: EventData) {
-  const size = (args.object as View).getActualSize();
-  if (size.width !== stageSize.value.width || size.height !== stageSize.value.height) {
-    stageSize.value = { width: size.width, height: size.height };
+  if (!props.active) return 'Camera stopped'
+  if (inputMode.value === 'upload') {
+    if (isProcessing.value) return 'Running YOLO on your image…'
+    if (selectedImage.value) return peopleText.value
+    return 'Upload an image to analyze'
   }
+  if (!cameraReady.value) return 'Starting camera…'
+  if (!isLive.value) return 'Detection paused'
+  return peopleText.value
+})
+const latencyText = computed(() =>
+  latencyMs.value === null ? 'Waiting for detection' : `${latencyMs.value}ms · server`,
+)
+
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+let snapshotTimer: ReturnType<typeof setTimeout> | undefined
+let detectionGeneration = 0
+let cancelPendingCapture: (() => void) | undefined
+
+function errorText(error: unknown): string {
+  if (error instanceof ApiError || error instanceof NetworkError) return error.message
+  return error instanceof Error ? error.message : 'An unexpected camera or detection error occurred.'
 }
 
-function clearPhoto() {
-  photo.value = null;
-  result.value = null;
-  capturedAt.value = null;
-  errorMessage.value = "";
-  phase.value = "ready";
+function showDetections(response: DetectResponse) {
+  detections.value = response.detections
+  frameSize.value = { width: response.image_width, height: response.image_height }
+  latencyMs.value = response.inference_ms
+  lastFrameTime.value = new Date().toLocaleTimeString()
 }
 
-async function captureAndDetect() {
-  if (isBusy.value) return;
-  const previousPhase = phase.value;
-  phase.value = "capturing";
-  errorMessage.value = "";
+function resetDetections() {
+  detections.value = []
+  frameSize.value = { width: 0, height: 0 }
+  latencyMs.value = null
+}
 
-  let captured;
-  try {
-    captured = await capturePhoto();
-  } catch (error) {
-    phase.value = "error";
-    errorMessage.value =
-      error instanceof CameraError ? error.message : "The camera could not take a photo.";
-    return;
-  }
-
-  if (!captured) {
-    // User backed out of the camera; keep whatever was on screen.
-    phase.value = previousPhase === "error" ? "ready" : previousPhase;
-    return;
-  }
-
-  photo.value = captured.image;
-  result.value = null;
-  capturedAt.value = new Date();
-  phase.value = "analyzing";
+async function uploadImage() {
+  inputMode.value = 'upload'
+  detectionError.value = ''
 
   try {
-    result.value = await api.detect({
-      image_base64: captured.base64,
-      session_id: sessionId,
-      condition: condition.value.trim() || undefined,
-    });
-    phase.value = "done";
+    const picker = createImagePicker({
+      mode: 'single',
+      mediaType: ImagePickerMediaType.Image,
+      android: { use_photo_picker: true },
+    })
+    const access = await picker.authorize()
+    if (!access.authorized) {
+      throw new Error('Photo library access is needed to upload an image.')
+    }
+    const [selection] = await picker.present()
+    if (!selection) return
+
+    stopDetection()
+    isProcessing.value = true
+    resetDetections()
+
+    const original = await ImageSource.fromAsset(selection.asset as ImageAsset)
+    // Show and analyze the same resized image, so box coordinates line up.
+    selectedImage.value = await original.resizeAsync(MAX_UPLOAD_SIDE)
+    await analyzeImage(selectedImage.value)
   } catch (error) {
-    phase.value = "error";
-    errorMessage.value = describeDetectError(error, api.baseUrl);
+    detectionError.value = errorText(error)
+  } finally {
+    isProcessing.value = false
   }
 }
+
+async function analyzeImage(image: ImageSource) {
+  const imageBase64 = await image.toBase64StringAsync('jpeg', 80)
+  // These show up in the `ns preview` / `ns run` terminal.
+  console.log(
+    `[vision] sending ${image.width}x${image.height} image (${Math.round(imageBase64.length / 1024)} KB) to ${api.baseUrl}/api/detect`,
+  )
+  const response = await api.detect({ image_base64: imageBase64 })
+  console.log(`[vision] ${response.person_count} people found in ${response.inference_ms}ms`)
+  showDetections(response)
+}
+
+function clearImage() {
+  selectedImage.value = null
+  resetDetections()
+  detectionError.value = ''
+}
+
+function enableCamera() {
+  clearImage()
+  inputMode.value = 'camera'
+  if (props.active) void requestCameraAccess()
+}
+
+async function requestCameraAccess() {
+  permissionState.value = 'checking'
+  permissionMessage.value = 'Checking camera permission…'
+
+  try {
+    let granted: boolean
+    if (isIOS) {
+      granted = (await requestCameraPermission()) === 'granted'
+    } else {
+      let result = await check('camera')
+      if (result[0] !== 'authorized') {
+        result = await request('camera')
+      }
+      granted = result[0] === 'authorized'
+    }
+
+    if (granted) {
+      permissionState.value = 'granted'
+      permissionMessage.value = ''
+    } else {
+      permissionState.value = 'denied'
+      // iOS only shows its prompt once; after a "no" it has to be changed in Settings.
+      permissionMessage.value = isIOS
+        ? 'Camera access is turned off. Turn it on in Settings to use the live camera.'
+        : 'Camera permission is needed to show the live preview.'
+    }
+  } catch (error) {
+    permissionState.value = 'error'
+    permissionMessage.value = `Unable to access the camera: ${errorText(error)}`
+  }
+}
+
+function updateStageSize(event?: EventData) {
+  const stage = event?.object as View | undefined
+  const size = cameraView.value?.getActualSize() ?? stage?.getActualSize()
+  if (size && size.width > 0 && size.height > 0) {
+    stageSize.value = { width: size.width, height: size.height }
+  }
+}
+
+function onCameraLoaded(event: EventData) {
+  cameraView.value = event.object as CameraView
+  cameraReady.value = true
+  updateStageSize()
+}
+
+function onCameraUnloaded() {
+  stopDetection()
+  cameraReady.value = false
+  cameraView.value = null
+  if (inputMode.value === 'camera') detections.value = []
+}
+
+function onCameraError(event: EventData) {
+  const cameraError = event as ErrorEvent
+  detectionError.value = cameraError.message ?? cameraError.data?.message ?? 'Camera preview failed.'
+}
+
+function capturePreview(camera: CameraPlus): Promise<ImageAsset> {
+  return new Promise((resolve, reject) => {
+    let timeout: ReturnType<typeof setTimeout> | undefined
+
+    const cleanup = () => {
+      if (timeout) clearTimeout(timeout)
+      camera.off(PHOTO_CAPTURED_EVENT, onPhoto)
+      camera.off(CAMERA_ERROR_EVENT, onError)
+      if (cancelPendingCapture === cancel) cancelPendingCapture = undefined
+    }
+    const onPhoto = (event: EventData) => {
+      cleanup()
+      resolve((event as PhotoCapturedEvent).data)
+    }
+    const onError = (event: EventData) => {
+      cleanup()
+      const error = event as ErrorEvent
+      reject(new Error(error.message ?? error.data?.message ?? 'Camera capture failed.'))
+    }
+    const cancel = () => {
+      cleanup()
+      reject(new Error('Camera capture was cancelled.'))
+    }
+
+    camera.on(PHOTO_CAPTURED_EVENT, onPhoto)
+    camera.on(CAMERA_ERROR_EVENT, onError)
+    cancelPendingCapture = cancel
+    timeout = setTimeout(() => {
+      cleanup()
+      reject(new Error('Camera capture timed out.'))
+    }, 10_000)
+
+    try {
+      camera.takePicture({
+        confirm: false,
+        saveToGallery: false,
+        keepAspectRatio: true,
+        width: 640,
+        height: 480,
+      })
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
+  })
+}
+
+async function captureFrameBase64(camera: CameraView): Promise<string> {
+  if ('captureJpegBase64' in camera) return camera.captureJpegBase64()
+  const photo = await capturePreview(camera)
+  const source = await ImageSource.fromAsset(photo)
+  return source.toBase64StringAsync('jpeg', 65)
+}
+
+async function analyzeFrame(generation: number): Promise<boolean> {
+  if (isProcessing.value || !cameraView.value) return false
+
+  const camera = cameraView.value
+  isProcessing.value = true
+
+  try {
+    const imageBase64 = await captureFrameBase64(camera)
+    const response = await api.detect({ image_base64: imageBase64 })
+
+    if (generation !== detectionGeneration || !props.active) return false
+
+    showDetections(response)
+    detectionError.value = ''
+    return true
+  } finally {
+    isProcessing.value = false
+  }
+}
+
+async function detectionTick(generation: number) {
+  if (generation !== detectionGeneration || !shouldDetect.value) return
+
+  try {
+    await analyzeFrame(generation)
+  } catch (error) {
+    if (generation === detectionGeneration) detectionError.value = errorText(error)
+  }
+
+  if (generation === detectionGeneration && shouldDetect.value) {
+    pollTimer = setTimeout(() => void detectionTick(generation), 750)
+  }
+}
+
+function stopDetection() {
+  detectionGeneration += 1
+  if (pollTimer) clearTimeout(pollTimer)
+  pollTimer = undefined
+  cancelPendingCapture?.()
+}
+
+function startDetection() {
+  stopDetection()
+  const generation = detectionGeneration
+  pollTimer = setTimeout(() => void detectionTick(generation), 150)
+}
+
+async function retryCurrentDetection() {
+  detectionError.value = ''
+  if (inputMode.value !== 'upload' || !selectedImage.value || isProcessing.value) return
+
+  isProcessing.value = true
+  resetDetections()
+  try {
+    await analyzeImage(selectedImage.value)
+  } catch (error) {
+    detectionError.value = errorText(error)
+  } finally {
+    isProcessing.value = false
+  }
+}
+
+async function takeSnapshot() {
+  if (!props.active || isProcessing.value) return
+
+  try {
+    const successful = await analyzeFrame(detectionGeneration)
+    if (successful) {
+      captured.value = true
+      if (snapshotTimer) clearTimeout(snapshotTimer)
+      snapshotTimer = setTimeout(() => {
+        captured.value = false
+      }, 1600)
+    }
+  } catch (error) {
+    detectionError.value = errorText(error)
+  }
+}
+
+watch(shouldDetect, (enabled) => {
+  if (enabled) {
+    startDetection()
+  } else {
+    stopDetection()
+  }
+})
+
+watch(
+  () => props.active,
+  (active) => {
+    if (active && inputMode.value === 'camera') {
+      void requestCameraAccess()
+    } else if (inputMode.value === 'camera') {
+      stopDetection()
+      cameraReady.value = false
+      cameraView.value = null
+      detections.value = []
+      frameSize.value = { width: 0, height: 0 }
+    }
+  },
+)
+
+onMounted(() => {
+  if (props.active && inputMode.value === 'camera') void requestCameraAccess()
+})
 </script>

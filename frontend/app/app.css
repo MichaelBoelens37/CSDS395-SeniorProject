@@ -106,6 +106,44 @@ Page {
   text-align: center;
 }
 
+.input-mode-switch {
+  margin-bottom: 8;
+  padding: 4;
+  border-radius: 16;
+  background-color: #0e1028;
+}
+
+.mode-button {
+  margin: 0 3;
+  border-radius: 12;
+  background-color: transparent;
+  color: #969cc6;
+  font-size: 12;
+}
+
+.mode-button-active {
+  background-color: #6c3fc5;
+  color: #ffffff;
+}
+
+.upload-actions {
+  margin-bottom: 12;
+}
+
+.upload-actions .primary-button {
+  margin: 0 6 0 0;
+  border-radius: 12;
+}
+
+.secondary-button {
+  margin: 0;
+  padding: 8 14;
+  border-radius: 12;
+  background-color: #292d49;
+  color: #e8eaf2;
+  font-size: 12;
+}
+
 .camera-card {
   height: 560;
   border-radius: 24;
@@ -117,7 +155,41 @@ Page {
   background-color: #080912;
 }
 
-.camera-image {
+.uploaded-image {
+  width: 100%;
+  height: 100%;
+}
+
+.video-result-panel {
+  padding: 24;
+  background-color: #080912;
+}
+
+.video-eyebrow {
+  margin-bottom: 10;
+  color: #a78bfa;
+  font-size: 11;
+  font-weight: 800;
+  letter-spacing: 1.5;
+  text-align: center;
+}
+
+.video-name {
+  margin-bottom: 12;
+  color: #e8eaf2;
+  font-size: 16;
+  font-weight: 700;
+  text-align: center;
+}
+
+.video-hint {
+  color: #969cc6;
+  font-size: 10;
+  text-align: center;
+}
+
+.camera-preview,
+.detection-layer {
   width: 100%;
   height: 100%;
 }
@@ -126,31 +198,36 @@ Page {
   padding: 14;
 }
 
+.detection-frame {
+  border-width: 2;
+  background-color: transparent;
+}
+
+.face-frame {
+  border-color: #b89aff;
+}
+
+.person-detection-frame {
+  border-color: #ffe34f;
+}
+
+.detection-tag {
+  padding: 3 5;
+  background-color: rgba(23, 25, 45, 0.88);
+  color: #ffffff;
+  font-size: 9;
+  font-weight: 800;
+}
+
 .camera-timestamp {
-  justify-self: start;
-  align-self: start;
+  horizontal-align: left;
+  vertical-align: top;
   padding: 6 9;
   border-radius: 8;
   background-color: #0d0f22;
   color: #b0b8e8;
   font-size: 10;
   font-weight: 600;
-}
-
-.person-frame {
-  border-width: 3;
-  border-color: #ffe34f;
-  border-radius: 28;
-}
-
-.person-found {
-  margin-top: -16;
-  padding: 6 10;
-  border-radius: 14;
-  background-color: #ffe34f;
-  color: #171303;
-  font-size: 10;
-  font-weight: 800;
 }
 
 .snapshot-overlay {
@@ -164,6 +241,34 @@ Page {
   color: #ffffff;
   font-size: 12;
   font-weight: 700;
+}
+
+.permission-panel {
+  background-color: #080912;
+}
+
+.permission-content {
+  width: 80%;
+}
+
+.camera-message {
+  margin-bottom: 10;
+  color: #d0d3e5;
+  font-size: 13;
+  text-align: center;
+}
+
+.detection-error {
+  margin: 14;
+  padding: 12;
+  border-radius: 12;
+  background-color: #292038;
+}
+
+.detection-error .primary-button,
+.permission-content .primary-button {
+  margin-top: 8;
+  border-radius: 12;
 }
 
 .camera-controls {
@@ -203,55 +308,6 @@ Page {
   color: #a78bfa;
   font-size: 10;
   font-weight: 600;
-}
-
-/* Live detection results (VisionView) */
-.camera-empty-hint {
-  color: #747995;
-  font-size: 13;
-  font-weight: 600;
-}
-
-.detection-box {
-  border-width: 3;
-  border-color: #ffe34f;
-  border-radius: 10;
-}
-
-.detection-tag {
-  margin: 6;
-  padding: 4 8;
-  border-radius: 10;
-  background-color: #ffe34f;
-  color: #171303;
-  font-size: 10;
-  font-weight: 800;
-}
-
-.camera-footer-error {
-  color: #e05c7e;
-}
-
-.condition-heading {
-  margin-top: 18;
-  margin-bottom: 6;
-}
-
-.condition-input {
-  padding: 10 14;
-  border-radius: 12;
-  border-width: 1;
-  border-color: #2a2d45;
-  background-color: #10122a;
-  color: #e8eaf2;
-  placeholder-color: #5a5f82;
-  font-size: 14;
-}
-
-.condition-note {
-  margin-top: 6;
-  color: #5a5f82;
-  font-size: 10;
 }
 
 .bottom-nav {

@@ -4,6 +4,7 @@
 
       <VisionView
         row="0"
+        :active="activeTab === 'vision'"
         :visibility="activeTab === 'vision' ? 'visible' : 'collapse'"
       />
 
@@ -28,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref } from "nativescript-vue";
 
 import BottomNav from "./components/BottomNav.vue";
 import VisionView from "./views/VisionView.vue";
