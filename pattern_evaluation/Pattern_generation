@@ -1,0 +1,595 @@
+#!/usr/bin/env python3
+"""
+person_detection_pattern_generation.py - CSDS 395 senior project.
+
+Which clothing patterns make a person HARDER for YOLO to detect?
+
+This is a screening experiment, the next step after the masking analysis.
+Instead of covering the clothing with a grey patch, we cover it with many
+different patterns (stripes, checkerboard, camouflage, high-frequency noise,
+floral, solid colours ...), re-run YOLO on each, and see which patterns lower
+the person-detection confidence the most.
+
+Uses VITON-HD person photos, because the dataset ships an exact clothing mask
+for every photo (image-parse-v3), so a pattern lands precisely on the shirt.
+
+For each photo and each pattern it records:
+  * baseline confidence (no pattern)   and   confidence with the pattern on
+  * the drop (baseline - patterned); a big positive drop = the pattern hid the person
+  * whether the person is still detected afterwards (confidence >= 0.25)
+and then:
+  [A] ranks the patterns by mean drop, with bootstrap 95% intervals
+  [B] gives an "attack success rate": share of photos pushed below the 0.25 cutoff
+  [C] breaks it down by situation (person size, brightness) -> which pattern
+      wins where
+  [D] saves example images, a ranking chart, distributions, and a
+      pattern x situation heatmap
+
+Run
+  python person_detection_pattern_generation.py                   # ALL photos (default)
+  python person_detection_pattern_generation.py --max-images 300  # quicker run on a random 300
+  python person_detection_pattern_generation.py --region person   # pattern on the whole body, not just the shirt
+
+This studies YOLO's robustness on our own images and model. It is not for
+evading real-world systems.
+"""
+import argparse
+import math
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+# ---- settings (match the rest of the project) ---------------------------------------------
+DEFAULT_DATA_DIR = r"C:\Users\ishmi\OneDrive\Desktop\data"
+DEFAULT_OUT_DIR = r"C:\Users\ishmi\OneDrive\Desktop\CSDS395-SeniorProject\results_patterns"
+YOLO_WEIGHTS = "yolov8n.pt"
+IMGSZ = 640
+MIN_CONF = 0.01
+DETECT_THRESHOLD = 0.25
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+TILE = 192                          # pattern tile size in pixels before it is tiled across the shirt
+
+# which image-parse-v3 labels count as "clothing" vs "the whole person"
+CLOTHES_IDS = [5, 6, 7, 9, 12]      # upper clothes, dress, coat, pants, skirt
+PERSON_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19]  # everything but background
+
+
+# ============================================================================================
+# 1. find VITON-HD person photos that have a clothing mask
+# ============================================================================================
+def load_bgr(path):
+    img = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError(f"Could not read {path}")
+    return img
+
+
+def find_viton_dir(data_dir, max_depth=3):
+    root = Path(data_dir)
+    level = [root]
+    for _ in range(max_depth + 1):
+        nxt = []
+        for d in level:
+            if (d / "test" / "image").is_dir() or (d / "train" / "image").is_dir():
+                return d
+            try:
+                nxt += [c for c in d.iterdir() if c.is_dir()]
+            except (PermissionError, FileNotFoundError):
+                pass
+        level = nxt
+    return None
+
+
+def catalog(data_dir, max_images, seed):
+    viton = find_viton_dir(data_dir)
+    if viton is None:
+        raise SystemExit(f"No VITON-HD folder (with test/image or train/image) under {data_dir}")
+    print(f"[1] VITON-HD at {viton}")
+    rows = []
+    for split in ("test", "train"):
+        img_dir, parse_dir = viton / split / "image", viton / split / "image-parse-v3"
+        if not img_dir.is_dir():
+            continue
+        for p in sorted(img_dir.iterdir()):
+            if p.suffix.lower() not in IMAGE_EXTENSIONS:
+                continue
+            parse = parse_dir / f"{p.stem}.png"
+            if parse.exists():
+                rows.append(dict(image_id=f"{split}_{p.stem}", file_path=str(p), parse_path=str(parse)))
+    if not rows:
+        raise SystemExit("Found VITON-HD images but no image-parse-v3 masks next to them.")
+    df = pd.DataFrame(rows)
+    if max_images and max_images < len(df):
+        df = df.sample(max_images, random_state=seed).reset_index(drop=True)
+    print(f"  {len(df)} photos with clothing masks")
+    return df
+
+
+def region_mask(parse_path, shape, ids):
+    """image-parse-v3 maps are palette ('P') PNGs whose pixel values ARE the label ids,
+    so they must be read with PIL (OpenCV would expand the palette to RGB and lose them)."""
+    from PIL import Image
+    im = Image.open(parse_path)
+    if im.mode not in ("P", "L", "I"):
+        im = im.convert("L")
+    lab = np.array(im)
+    if lab.ndim == 3:
+        lab = lab[..., 0]
+    if lab.shape != tuple(shape):
+        lab = cv2.resize(lab, (shape[1], shape[0]), interpolation=cv2.INTER_NEAREST)
+    return np.isin(lab, ids)
+
+
+# ============================================================================================
+# 2. pattern library (each returns a TILE x TILE BGR tile; built once, then tiled onto a shirt)
+# ============================================================================================
+def _grid(n=TILE):
+    yy, xx = np.mgrid[0:n, 0:n]
+    return xx.astype(np.float32), yy.astype(np.float32)
+
+
+def _fill(mask, c1, c2):
+    out = np.empty((TILE, TILE, 3), np.uint8)
+    out[:] = c2
+    out[mask] = c1
+    return out
+
+
+def p_solid(rng, color):
+    return np.full((TILE, TILE, 3), color, np.uint8)
+
+
+def p_stripes(rng, width, angle, c1, c2):
+    xx, yy = _grid()
+    a = math.radians(angle)
+    proj = xx * math.cos(a) + yy * math.sin(a)
+    return _fill(((proj // width) % 2).astype(bool), c1, c2)
+
+
+def p_checker(rng, size, c1, c2):
+    xx, yy = _grid()
+    return _fill(((xx // size).astype(int) + (yy // size).astype(int)) % 2 == 0, c1, c2)
+
+
+def p_dots(rng, spacing, radius, fg, bg):
+    out = np.full((TILE, TILE, 3), bg, np.uint8)
+    for cy in range(spacing // 2, TILE, spacing):
+        for cx in range(spacing // 2, TILE, spacing):
+            cv2.circle(out, (cx, cy), radius, [int(v) for v in fg], -1)
+    return out
+
+
+def p_blocks(rng, cells):
+    small = rng.integers(0, 255, (cells, cells, 3), np.uint8)
+    return cv2.resize(small, (TILE, TILE), interpolation=cv2.INTER_NEAREST)
+
+
+def p_hf_noise(rng):
+    return rng.integers(0, 255, (TILE, TILE, 3), np.uint8)
+
+
+def p_camo(rng, palette):
+    field = rng.random((TILE // 8, TILE // 8))
+    field = cv2.resize(field, (TILE, TILE), interpolation=cv2.INTER_CUBIC)
+    field = cv2.GaussianBlur(field, (0, 0), 6)
+    q = np.clip((field - field.min()) / (np.ptp(field) + 1e-9) * len(palette), 0, len(palette) - 1).astype(int)
+    out = np.zeros((TILE, TILE, 3), np.uint8)
+    for i, c in enumerate(palette):
+        out[q == i] = c
+    return out
+
+
+def p_floral(rng, bg, palette, n=22):
+    out = np.full((TILE, TILE, 3), bg, np.uint8)
+    for _ in range(n):
+        c = [int(v) for v in palette[rng.integers(len(palette))]]
+        cx, cy = int(rng.integers(TILE)), int(rng.integers(TILE))
+        ax, ay = int(rng.integers(8, 26)), int(rng.integers(8, 26))
+        cv2.ellipse(out, (cx, cy), (ax, ay), int(rng.integers(180)), 0, 360, c, -1)
+    return cv2.GaussianBlur(out, (0, 0), 1.2)
+
+
+def p_plaid(rng, base, c1, c2):
+    out = np.full((TILE, TILE, 3), base, np.uint8).astype(np.float32)
+    xx, yy = _grid()
+    for proj, c in ((xx, c1), (yy, c2), (xx, c2), (yy, c1)):
+        band = ((proj // 16) % 3 == 0)
+        out[band] = 0.5 * out[band] + 0.5 * np.array(c, np.float32)
+    return out.astype(np.uint8)
+
+
+def p_gradient(rng, c1, c2):
+    xx, _ = _grid()
+    t = (xx / TILE)[..., None]
+    return (np.array(c1, np.float32) * (1 - t) + np.array(c2, np.float32) * t).astype(np.uint8)
+
+
+def p_twotone_noise(rng, c1, c2):
+    """Per-pixel binary noise: the highest-frequency pattern possible."""
+    return _fill(rng.integers(0, 2, (TILE, TILE)).astype(bool), c1, c2)
+
+
+def p_rings(rng, spacing, c1, c2):
+    """Concentric circles."""
+    xx, yy = _grid()
+    d = np.sqrt((xx - TILE / 2) ** 2 + (yy - TILE / 2) ** 2)
+    return _fill(((d // spacing) % 2).astype(bool), c1, c2)
+
+
+def p_confetti(rng, bg, palette, n=90, radius=4):
+    """Small multi-colour specks scattered on a background."""
+    out = np.full((TILE, TILE, 3), bg, np.uint8)
+    for _ in range(n):
+        c = [int(v) for v in palette[rng.integers(len(palette))]]
+        cv2.circle(out, (int(rng.integers(TILE)), int(rng.integers(TILE))), radius, c, -1)
+    return out
+
+
+# BGR colours
+BLK, WHT, GRY = (20, 20, 20), (235, 235, 235), (128, 128, 128)
+RED, GRN, BLU = (40, 40, 200), (50, 170, 60), (200, 120, 40)
+YEL, MAG, CYA = (40, 200, 230), (200, 60, 180), (200, 180, 40)
+KHAKI = [(70, 90, 80), (110, 130, 115), (60, 70, 60), (150, 160, 140)]
+FLORAL = [(90, 90, 210), (70, 160, 70), (200, 170, 90), (180, 120, 190)]
+CONFETTI = [RED, GRN, BLU, YEL, MAG, CYA, BLK]
+
+
+def build_patterns():
+    """name -> TILE x TILE BGR tile, generated once with a fixed seed for comparability.
+    Grouped by family so the ranking shows WHICH KIND of pattern works, not just one example:
+    solids (control), stripes (frequency + colour), checkerboards (scale), dots, noise/blocks
+    (disruptive), camo/organic, and structured prints."""
+    r = np.random.default_rng(0)
+    specs = {
+        # --- solid colours: the control. If these do nothing, the EFFECT is the PATTERN, not just covering the shirt.
+        "solid black": lambda: p_solid(r, BLK),
+        "solid white": lambda: p_solid(r, WHT),
+        "solid grey": lambda: p_solid(r, GRY),
+        "solid red": lambda: p_solid(r, RED),
+        "solid green": lambda: p_solid(r, GRN),
+        "solid blue": lambda: p_solid(r, BLU),
+        # --- stripes: vary frequency, angle and whether the contrast is in brightness or just colour
+        "wide stripes": lambda: p_stripes(r, 36, 0, BLK, WHT),
+        "horizontal stripes": lambda: p_stripes(r, 18, 0, BLK, WHT),
+        "vertical stripes": lambda: p_stripes(r, 18, 90, BLK, WHT),
+        "diagonal stripes": lambda: p_stripes(r, 16, 45, BLK, WHT),
+        "thin stripes": lambda: p_stripes(r, 6, 45, BLK, WHT),
+        "very thin stripes": lambda: p_stripes(r, 3, 0, BLK, WHT),
+        "red-green stripes": lambda: p_stripes(r, 14, 0, RED, GRN),   # colour contrast, low brightness contrast
+        # --- checkerboards: vary the scale
+        "large checkerboard": lambda: p_checker(r, 40, BLK, WHT),
+        "checkerboard": lambda: p_checker(r, 20, BLK, WHT),
+        "fine checkerboard": lambda: p_checker(r, 8, BLK, WHT),
+        # --- dots and rings
+        "polka dots": lambda: p_dots(r, 34, 11, WHT, RED),
+        "dense dots": lambda: p_dots(r, 16, 6, WHT, BLK),
+        "concentric rings": lambda: p_rings(r, 12, BLK, WHT),
+        # --- disruptive / high-frequency: the ones expected to hurt most
+        "coarse blocks": lambda: p_blocks(r, 4),
+        "random blocks": lambda: p_blocks(r, 8),
+        "fine blocks": lambda: p_blocks(r, 16),
+        "two-tone noise": lambda: p_twotone_noise(r, BLK, WHT),
+        "high-freq noise": lambda: p_hf_noise(r),
+        "confetti": lambda: p_confetti(r, WHT, CONFETTI),
+        # --- organic / structured prints
+        "camouflage": lambda: p_camo(r, KHAKI),
+        "floral": lambda: p_floral(r, WHT, FLORAL),
+        "plaid": lambda: p_plaid(r, (60, 80, 150), WHT, BLK),
+        "gradient": lambda: p_gradient(r, BLU, RED),
+    }
+    return {k: f() for k, f in specs.items()}
+
+
+def tile_to(tile, H, W):
+    reps = (math.ceil(H / tile.shape[0]), math.ceil(W / tile.shape[1]), 1)
+    return np.tile(tile, reps)[:H, :W]
+
+
+def apply_pattern(img, mask, tile, keep_shading=True):
+    """Replace the masked region with the pattern. If keep_shading, modulate the pattern by the
+    original brightness there, so folds and shadows of the clothing still show through
+    (looks like printed fabric, not a flat sticker)."""
+    H, W = img.shape[:2]
+    pat = tile_to(tile, H, W).astype(np.float32)
+    if keep_shading:
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        m = gray[mask].mean() if mask.any() else 1.0
+        shade = np.clip(gray / (m + 1e-6), 0.4, 1.4)[..., None]
+        pat = np.clip(pat * shade, 0, 255)
+    out = img.copy()
+    out[mask] = pat[mask].astype(np.uint8)
+    return out
+
+
+# ============================================================================================
+# 3. YOLO
+# ============================================================================================
+class Detector:
+    def __init__(self, weights=YOLO_WEIGHTS, device=None, batch=16):
+        from ultralytics import YOLO
+        import torch
+        self.device = device or (0 if torch.cuda.is_available() else "cpu")
+        self.model = YOLO(weights)
+        self.batch = batch
+        print(f"[2] YOLO {weights} on {self.device}")
+
+    def best(self, img):
+        """(confidence, box) of the most confident person box, or (0, None)."""
+        r = self.model.predict(img, conf=MIN_CONF, classes=[0], imgsz=IMGSZ, device=self.device, verbose=False)[0]
+        if r.boxes is None or len(r.boxes) == 0:
+            return 0.0, None
+        conf = r.boxes.conf.cpu().numpy()
+        i = int(conf.argmax())
+        return float(conf[i]), r.boxes.xyxy.cpu().numpy()[i].tolist()
+
+    def conf(self, images):
+        out = []
+        for s in range(0, len(images), self.batch):
+            for r in self.model.predict(images[s:s + self.batch], conf=MIN_CONF, classes=[0], imgsz=IMGSZ,
+                                        device=self.device, verbose=False):
+                c = r.boxes.conf.cpu().numpy() if r.boxes is not None and len(r.boxes) else np.array([0.0])
+                out.append(float(c.max()))
+        return np.array(out, np.float32)
+
+
+# ============================================================================================
+# 4. the experiment
+# ============================================================================================
+def run_experiment(df, detector, patterns, region_ids, keep_shading, seed=0):
+    print(f"[3] Testing {len(patterns)} patterns on {len(df)} photos")
+    rows = []
+    for _, r in _progress(list(df.iterrows()), total=len(df)):
+        img = load_bgr(r.file_path)
+        base, box = detector.best(img)
+        if base < DETECT_THRESHOLD:
+            continue                                   # only study photos YOLO gets right to begin with
+        mask = region_mask(r.parse_path, img.shape[:2], region_ids)
+        if mask.mean() < 0.01:
+            continue
+        variants = [apply_pattern(img, mask, patterns[name], keep_shading) for name in patterns]
+        confs = detector.conf(variants)
+        H, W = img.shape[:2]
+        bright = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).mean()
+        person_h = (box[3] - box[1]) * IMGSZ / max(H, W)
+        for name, c in zip(patterns, confs):
+            rows.append(dict(image_id=r.image_id, pattern=name, base_conf=base, patterned_conf=float(c),
+                             conf_drop=float(base - c), still_detected=bool(c >= DETECT_THRESHOLD),
+                             person_height_px=person_h, brightness=float(bright)))
+    res = pd.DataFrame(rows)
+    if res.empty:
+        raise SystemExit("No usable photos (none detected above threshold, or no clothing masks).")
+    return res
+
+
+def _progress(it, **kw):
+    try:
+        from tqdm.auto import tqdm
+        return tqdm(it, **kw)
+    except ImportError:
+        return it
+
+
+# ============================================================================================
+# 5. metrics
+# ============================================================================================
+def bootstrap_ci(x, n=2000, seed=0):
+    x = np.asarray(x, float)
+    if len(x) < 2:
+        return (np.nan, np.nan)
+    rng = np.random.default_rng(seed)
+    means = rng.choice(x, (n, len(x)), replace=True).mean(1)
+    return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def ranking(res):
+    rows = []
+    for name, g in res.groupby("pattern"):
+        lo, hi = bootstrap_ci(g['conf_drop'].values)
+        rows.append(dict(
+            pattern=name, n=len(g), mean_drop=g['conf_drop'].mean(), median_drop=g['conf_drop'].median(),
+            ci_lo=lo, ci_hi=hi,
+            attack_success_rate=1 - g.still_detected.mean(),   # share pushed below the cutoff
+            mean_conf_after=g.patterned_conf.mean()))
+    return pd.DataFrame(rows).sort_values("mean_drop", ascending=False).reset_index(drop=True)
+
+
+def best_per_situation(res, by, labels):
+    """For each situation bucket, the pattern with the largest mean drop."""
+    res = res.copy()
+    res["bucket"] = pd.qcut(res[by].rank(method="first"), len(labels), labels=labels)
+    out = {}
+    for b, g in res.groupby("bucket", observed=True):
+        m = g.groupby('pattern')['conf_drop'].mean()
+        out[b] = (m.idxmax(), m.max())
+    return out
+
+
+def situation_table(res, by, labels, patterns):
+    res = res.copy()
+    res["bucket"] = pd.qcut(res[by].rank(method="first"), len(labels), labels=labels)
+    tab = res.pivot_table("conf_drop", "pattern", "bucket", observed=True)
+    return tab.reindex(patterns)
+
+
+# ============================================================================================
+# 6. figures
+# ============================================================================================
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
+                     "grid.color": "#e6e6e3", "axes.axisbelow": True, "font.size": 9,
+                     "axes.titleweight": "bold"})
+BLUE, ORANGE, GREY = "#2a78d6", "#eb6834", "#9a9a94"
+
+
+def _save(fig, out, name):
+    d = Path(out) / "figures"
+    d.mkdir(parents=True, exist_ok=True)
+    fig.savefig(d / name, dpi=160, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved figures/{name}")
+
+
+def fig_ranking(rank, out, top_highlight=3):
+    fig, ax = plt.subplots(figsize=(9, 0.45 * len(rank) + 1.5))
+    y = np.arange(len(rank))[::-1]
+    colors = [ORANGE if i < top_highlight else BLUE for i in range(len(rank))]
+    ax.barh(y, rank.mean_drop, color=colors, height=0.7)
+    ax.errorbar(rank.mean_drop, y, xerr=[rank.mean_drop - rank.ci_lo, rank.ci_hi - rank.mean_drop],
+                fmt="none", ecolor="k", capsize=3, lw=1)
+    for yi, (_, r) in zip(y, rank.iterrows()):
+        ax.text(max(r.mean_drop, 0) + 0.005, yi, f"  drop {r.mean_drop:+.3f}   {r.attack_success_rate:.0%} hidden",
+                va="center", fontsize=8)
+    ax.axvline(0, color="k", lw=0.8)
+    ax.set_yticks(y, rank.pattern)
+    ax.set_xlabel("mean drop in YOLO confidence (baseline − patterned); bars = bootstrap 95% CI")
+    ax.set_title("Which clothing patterns lower YOLO's person confidence most")
+    ax.set_xlim(min(0, rank.ci_lo.min()) - 0.02, max(rank.ci_hi.max(), 0.05) + 0.14)
+    _save(fig, out, "pat01_ranking.png")
+
+
+def fig_distributions(res, rank, out):
+    order = list(rank.pattern)
+    data = [res[res.pattern == p]['conf_drop'].values for p in order]
+    fig, ax = plt.subplots(figsize=(10, 0.4 * len(order) + 1.5))
+    bp = ax.boxplot(data[::-1], vert=False, patch_artist=True, widths=0.6, showfliers=False)
+    for patch in bp["boxes"]:
+        patch.set(facecolor=BLUE, alpha=0.6)
+    for med in bp["medians"]:
+        med.set(color="k")
+    ax.axvline(0, color=GREY, ls="--", lw=1)
+    ax.set_yticks(range(1, len(order) + 1), order[::-1])
+    ax.set_xlabel("drop in confidence per photo")
+    ax.set_title("Spread of each pattern's effect across photos")
+    _save(fig, out, "pat02_distributions.png")
+
+
+def fig_situation_heatmap(res, rank, out):
+    labels_size = ["small", "medium", "large"]
+    labels_bright = ["dark", "medium", "bright"]
+    top = list(rank.pattern.head(10))
+    fig, axes = plt.subplots(1, 2, figsize=(13, 0.42 * len(top) + 2))
+    for ax, (by, labels, title) in zip(axes, [("person_height_px", labels_size, "by person size"),
+                                              ("brightness", labels_bright, "by brightness")]):
+        tab = situation_table(res, by, labels, top)
+        vmax = np.nanmax(np.abs(tab.values))
+        im = ax.imshow(tab.values, cmap="RdBu_r", vmin=-vmax, vmax=vmax, aspect="auto")
+        ax.set_xticks(range(len(labels)), labels)
+        ax.set_yticks(range(len(top)), top)
+        for i in range(len(top)):
+            for j in range(len(labels)):
+                v = tab.values[i, j]
+                if not np.isnan(v):
+                    ax.text(j, i, f"{v:+.2f}", ha="center", va="center", fontsize=7,
+                            color="white" if abs(v) > vmax * 0.6 else "black")
+        ax.set_title(f"Mean confidence drop {title}")
+        fig.colorbar(im, ax=ax, fraction=0.046, label="drop (red = more hidden)")
+    fig.suptitle("Do different patterns work best in different situations?", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out, "pat03_situation_heatmap.png")
+
+
+def fig_examples(df, detector, patterns, rank, region_ids, keep_shading, out, n_patterns=5, seed=0):
+    top = list(rank.pattern.head(n_patterns))
+    cand = df.sample(min(2, len(df)), random_state=seed)
+    fig, axes = plt.subplots(len(cand), n_patterns + 1, figsize=(2.3 * (n_patterns + 1), 3.0 * len(cand)),
+                             squeeze=False)
+    for r_i, (_, r) in enumerate(cand.iterrows()):
+        img = load_bgr(r.file_path)
+        base, _ = detector.best(img)
+        mask = region_mask(r.parse_path, img.shape[:2], region_ids)
+        axes[r_i, 0].imshow(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+        axes[r_i, 0].set_title(f"original\nconf {base:.2f}", fontsize=8)
+        for k, name in enumerate(top):
+            pimg = apply_pattern(img, mask, patterns[name], keep_shading)
+            c, _ = detector.best(pimg)
+            axes[r_i, k + 1].imshow(cv2.cvtColor(pimg, cv2.COLOR_BGR2RGB))
+            flag = "  MISSED" if c < DETECT_THRESHOLD else ""
+            axes[r_i, k + 1].set_title(f"{name}\nconf {c:.2f}{flag}", fontsize=8)
+    for ax in axes.ravel():
+        ax.axis("off")
+    fig.suptitle("Top patterns applied to the clothing (with YOLO's confidence)", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out, "pat04_examples.png")
+
+
+def fig_scatter(res, rank, out):
+    best = rank.pattern.iloc[0]
+    g = res[res.pattern == best]
+    fig, ax = plt.subplots(figsize=(5.5, 5.5))
+    hid = ~g.still_detected
+    ax.scatter(g.base_conf[~hid], g.patterned_conf[~hid], s=18, color=BLUE, label="still detected")
+    ax.scatter(g.base_conf[hid], g.patterned_conf[hid], s=18, color=ORANGE, label="now missed")
+    ax.plot([0, 1], [0, 1], ":", color=GREY)
+    ax.axhline(DETECT_THRESHOLD, color="k", ls="--", lw=1)
+    ax.set(xlabel="confidence before (no pattern)", ylabel="confidence after",
+           xlim=(0, 1), ylim=(0, 1), title=f"Best pattern: {best}\n(points below the line = confidence fell)")
+    ax.legend(frameon=False)
+    _save(fig, out, "pat05_best_pattern_scatter.png")
+
+
+# ============================================================================================
+# 7. main
+# ============================================================================================
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
+    ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
+    ap.add_argument("--max-images", type=int, default=0,
+                    help="VITON photos to use. 0 = ALL of them (default). Set e.g. 300 for a faster run.")
+    ap.add_argument("--region", choices=["clothes", "person"], default="clothes",
+                    help="put the pattern on the clothing only, or the whole body")
+    ap.add_argument("--flat", action="store_true", help="paste patterns flat (don't keep fabric shading)")
+    ap.add_argument("--yolo-weights", default=YOLO_WEIGHTS)
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    region_ids = CLOTHES_IDS if args.region == "clothes" else PERSON_IDS
+    keep_shading = not args.flat
+
+    df = catalog(args.data_dir, args.max_images or None, args.seed)
+    detector = Detector(args.yolo_weights, device=args.device)
+    patterns = build_patterns()
+    n_infer = len(df) * (len(patterns) + 1)
+    print(f"  {len(patterns)} patterns x {len(df)} photos ~= {n_infer:,} YOLO passes.")
+    if not args.max_images:
+        print("  (running on ALL images; this is fast on a GPU but can take a while on CPU, "
+              "pass --max-images 300 for a quicker run)")
+    res = run_experiment(df, detector, patterns, region_ids, keep_shading, args.seed)
+    res.to_csv(out / "pattern_results.csv", index=False)
+
+    rank = ranking(res)
+    rank.to_csv(out / "pattern_ranking.csv", index=False)
+    print("\n[4] Pattern ranking (by mean confidence drop):")
+    print(rank[["pattern", "n", "mean_drop", "attack_success_rate", "mean_conf_after"]]
+          .to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+
+    print("\n  Best pattern by person size:")
+    for b, (p, d) in best_per_situation(res, "person_height_px", ["small", "medium", "large"]).items():
+        print(f"    {b:<7} -> {p} (drop {d:+.3f})")
+    print("  Best pattern by brightness:")
+    for b, (p, d) in best_per_situation(res, "brightness", ["dark", "medium", "bright"]).items():
+        print(f"    {b:<7} -> {p} (drop {d:+.3f})")
+
+    print("\n[5] Figures")
+    fig_ranking(rank, out)
+    fig_distributions(res, rank, out)
+    fig_situation_heatmap(res, rank, out)
+    fig_examples(df, detector, patterns, rank, region_ids, keep_shading, out, seed=args.seed)
+    fig_scatter(res, rank, out)
+
+    top = rank.iloc[0]
+    print(f"\nDone. Best pattern: '{top.pattern}' "
+          f"(mean drop {top.mean_drop:+.3f}, hid the person in {top.attack_success_rate:.0%} of photos).")
+    print(f"Results in {out}")
+
+
+if __name__ == "__main__":
+    main()

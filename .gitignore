@@ -20,6 +20,7 @@ data/
 .idea/
 .vscode/
 .DS_Store
+/pattern_evaluation/results
 personDetect/detection_results.csv
 personDetect/image_detection_results.csv
 personDetect/images/

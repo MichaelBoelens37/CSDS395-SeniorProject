@@ -1,0 +1,123 @@
+{
+  "input": "kieraright.jpeg",
+  "detection": {
+    "confidence": 0.8586,
+    "detected": true,
+    "threshold": 0.25
+  },
+  "images": {
+    "report": "pipeline_out\\report.png",
+    "best_patterned": "pipeline_out\\best_patterned.png",
+    "top_patterned": [
+      {
+        "pattern": "gen_06_checker",
+        "confidence_after": 0.7603,
+        "image": "pipeline_out\\patterned\\01_gen_06_checker.png"
+      },
+      {
+        "pattern": "gen_02_waves",
+        "confidence_after": 0.7871,
+        "image": "pipeline_out\\patterned\\02_gen_02_waves.png"
+      },
+      {
+        "pattern": "gen_07_blobs",
+        "confidence_after": 0.7931,
+        "image": "pipeline_out\\patterned\\03_gen_07_blobs.png"
+      }
+    ],
+    "patterns_grid": "pipeline_out\\patterns_grid.png"
+  },
+  "features": {
+    "most_important_region": "legs",
+    "regions": {
+      "torso / clothing": {
+        "confidence_when_covered": 0.8665,
+        "drop": -0.0079
+      },
+      "arms": {
+        "confidence_when_covered": 0.8649,
+        "drop": -0.0063
+      },
+      "legs": {
+        "confidence_when_covered": 0.8431,
+        "drop": 0.0155
+      },
+      "background": {
+        "confidence_when_covered": 0.8835,
+        "drop": -0.025
+      }
+    }
+  },
+  "measurements": {
+    "brightness": 144.4205,
+    "contrast": 46.4832,
+    "sharpness_log": 4.6771,
+    "person_height_px": 411.0,
+    "person_area_frac": 0.2301,
+    "person_bg_contrast": 24.2291,
+    "clothing_colour": "yellow",
+    "clothing_bg_contrast": 13.4464
+  },
+  "similarity": [],
+  "patterns": [
+    {
+      "pattern": "gen_06_checker",
+      "confidence_after": 0.7603,
+      "drop": 0.0983,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_02_waves",
+      "confidence_after": 0.7871,
+      "drop": 0.0714,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_07_blobs",
+      "confidence_after": 0.7931,
+      "drop": 0.0655,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_08_zigzag",
+      "confidence_after": 0.7931,
+      "drop": 0.0654,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_05_marble",
+      "confidence_after": 0.7944,
+      "drop": 0.0641,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_04_marble",
+      "confidence_after": 0.8036,
+      "drop": 0.055,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_03_checker",
+      "confidence_after": 0.8565,
+      "drop": 0.002,
+      "still_detected": true
+    },
+    {
+      "pattern": "gen_01_grid",
+      "confidence_after": 0.8747,
+      "drop": -0.0162,
+      "still_detected": true
+    }
+  ],
+  "best_pattern": {
+    "pattern": "gen_06_checker",
+    "confidence_after": 0.7603,
+    "drop": 0.0983,
+    "still_detected": true
+  },
+  "detectability": {
+    "factors": [],
+    "verdict": null,
+    "note": "No results.csv at C:\\Users\\ishmi\\OneDrive\\Desktop\\CSDS395-SeniorProject\\results_YOLO\\results.csv; run person_detection_analysis.py to enable this."
+  }
+}
