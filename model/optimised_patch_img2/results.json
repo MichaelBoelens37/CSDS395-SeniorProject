@@ -1,0 +1,14 @@
+{
+  "start_conf": 0.8672,
+  "final_conf": 0.7947,
+  "drop": 0.0725,
+  "drop_percent": 8.4,
+  "still_detected": true,
+  "images": {
+    "patterned_photo": "optimised_patch_img2\\patterned_photo.png",
+    "learned_pattern": "optimised_patch_img2\\learned_pattern.png",
+    "summary": "optimised_patch_img2\\summary.png",
+    "before_after": "optimised_patch_img2\\before_after.png",
+    "training_curve": "optimised_patch_img2\\training_curve.png"
+  }
+}
