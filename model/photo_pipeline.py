@@ -23,7 +23,7 @@ Everything is written to --out-dir:
   patterned/NN_*.png    each patterned photo on its own (so the app can show any of them)
 The JSON is also printed to stdout.
 
-Needs check_my_photo.py and makePattern.py in the same folder.
+Needs CheckMyPhoto.py and patternMake.py in the same folder.
 
 Run
   python photo_pipeline.py --image my_photo.jpg
@@ -46,8 +46,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 import pandas as pd
 
-import check_my_photo as cmp     # reused: detection, regions, measurements, similarity, report
-import makePattern               # reused: pattern generator
+import CheckMyPhoto as cmp     # reused: detection, regions, measurements, similarity, report
+import patternMake as makePattern  # reused: pattern generator (your file is patternMake.py)
 
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".webp")
 PATTERN_TILE = 256               # size a generated pattern is made at before being tiled onto the photo

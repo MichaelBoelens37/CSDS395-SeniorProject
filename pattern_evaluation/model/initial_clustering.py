@@ -34,7 +34,7 @@ from sklearn.preprocessing import StandardScaler
 BASE = Path(__file__).parent
 DATA_DIR = BASE / "data"          # put the extracted lfw-deepfunneled folder in here
 OUT_DIR = BASE / "outputs"
-MAX_IMAGES = 500                  # small test run first; set to None for all ~13k
+MAX_IMAGES = None               # small test run first; set to None for all ~13k
 SHOW_PLOTS = True                 # False = only save the PNGs, don't pop up windows
 
 YOLO_FAIL = 0.50                  # YOLO person confidence below this = "missed"
