@@ -3,6 +3,7 @@
 from functools import lru_cache
 
 from pydantic import Field
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,12 @@ class Settings(BaseSettings):
     detections_csv_path: str = "data/detections.csv"
     # Largest decoded image accepted, in bytes.
     max_image_bytes: int = 10_000_000
+
+    db_host: str
+    db_port: int = 5432
+    db_name: str = "postgres"
+    db_user: str
+    db_password: str
 
     @property
     def cors_origin_list(self) -> list[str]:

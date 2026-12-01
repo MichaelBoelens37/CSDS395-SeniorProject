@@ -54,6 +54,9 @@
       <key>UIApplicationSupportsMultipleScenes</key>
       <false/>
     </dict>
+	<!-- Shown when the app first asks for the camera. iOS closes the app without it. -->
+	<key>NSCameraUsageDescription</key>
+	<string>The camera takes photos so the app can check whether a person is detected.</string>
 	<!-- Development only: lets the app call the local FastAPI server over plain HTTP.
 	     Replace with HTTPS and remove this before any real release. -->
 	<key>NSAppTransportSecurity</key>

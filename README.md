@@ -159,12 +159,39 @@ The home screen shows whether the app can reach the backend and has a small form
 
 Campus Wi-Fi often blocks device-to-device traffic. If a physical phone can't connect, use an emulator or a phone hotspot.
 
+## Person detection (phone camera → backend → CSV)
+On the **Vision** tab, tap **●** to take a photo. The app uploads it to `POST /api/detect`, the backend runs YOLO (people only), draws the returned boxes over the photo, and appends the result to `backend/data/detections.csv`.
+
+**One-time setup** on the computer running the backend (large download, includes PyTorch):
+```bash
+cd backend
+pip install -r requirements-vision.txt
+```
+The first detection loads the model, which takes a few seconds. By default `yolo11n.pt` is downloaded on first use. To use the copy in `personDetect/` instead, put `YOLO_MODEL_PATH=../personDetect/yolo11n.pt` in `backend/.env`.
+
+**Test the backend without the phone:**
+```bash
+python scripts/detect_image.py path/to/photo.jpg --condition "black hoodie"
+```
+
+**The CSV** (`backend/data/detections.csv`, appended to, never overwritten):
+- One row per detected person; one row with empty box columns when nobody is found, so every photo is counted.
+- `frame_id` groups the rows from one photo; `session_id` groups the photos from one app launch.
+- `condition` is whatever is typed in the app's *Test condition* box when the photo is taken.
+- `inference_ms` is model time on the server only (no network time).
+- Close the file in Excel while collecting data. Excel locks it on Windows; the app then shows "not saved to CSV".
+
+**Using the Android emulator's camera:** in Android Studio → Device Manager → edit the device → *Advanced Settings* → set *Back camera* to *Webcam0* to use your laptop's webcam.
+
+Settings (env vars or `backend/.env`): `YOLO_MODEL_PATH`, `DETECTION_CONFIDENCE` (default 0.25), `DETECTIONS_CSV_PATH`, `MAX_IMAGE_BYTES`.
+
 ## Tests and checks
 ```bash
 cd backend && pytest
 cd frontend && npm run typecheck && npm test && npm run bundle:check
 ```
-- `npm test` runs Vitest on plain-TypeScript code (currently the API client). Keep logic that you want unit-tested out of `.vue` files and free of `@nativescript/core` imports.
+- `tests/test_detect.py` uses a fake detector, so it runs everywhere. `tests/test_detect_yolo.py` runs the real model and is skipped unless `requirements-vision.txt` is installed (CI skips it).
+- `npm test` runs Vitest on plain-TypeScript code (the API client and `app/vision/overlay.ts`). Keep logic that you want unit-tested out of `.vue` files and free of `@nativescript/core` imports.
 - `npm run bundle:check` compiles the app without the Android/iOS SDKs. It catches template/import errors but is not a substitute for running the app.
 - UI behavior is checked by running on an emulator or device.
 
