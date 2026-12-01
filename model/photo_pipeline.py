@@ -23,7 +23,7 @@ Everything is written to --out-dir:
   patterned/NN_*.png    each patterned photo on its own (so the app can show any of them)
 The JSON is also printed to stdout.
 
-Needs CheckMyPhoto.py and patternMake.py in the same folder.
+Needs check_my_photo.py and patternMake.py in the same folder.
 
 Run
   python photo_pipeline.py --image my_photo.jpg
@@ -46,7 +46,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 import pandas as pd
 
-import CheckMyPhoto as cmp     # reused: detection, regions, measurements, similarity, report
+import check_my_photo as cmp     # reused: detection, regions, measurements, similarity, report
 import patternMake as makePattern  # reused: pattern generator (your file is patternMake.py)
 
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".webp")
@@ -227,6 +227,9 @@ def main():
     ap.add_argument("--patterns-dir", default=None,
                     help="folder of pattern PNGs (e.g. makePattern output). If omitted, patterns are generated.")
     ap.add_argument("--num-patterns", type=int, default=8, help="how many to generate when --patterns-dir is not given")
+    ap.add_argument("--learned-pattern", default="best_pattern.png",
+                    help="your optimized adversarial pattern PNG; tested on every run if this file exists "
+                         "(default: best_pattern.png next to the script)")
     ap.add_argument("--region", choices=["clothes", "person"], default="clothes",
                     help="print patterns on the clothing only, or the whole body")
     ap.add_argument("--results", default=cmp.DEFAULT_RESULTS, help="results.csv for the similarity comparison")
@@ -277,6 +280,12 @@ def main():
     # ---- 4. patterns: print each onto the clothing, measure the drop ----
     cloth = clothing_mask(masks, args.region)
     patterns = load_patterns(args.patterns_dir, args.num_patterns, args.seed)
+    # always include the optimized "learned" pattern if the file is present
+    if args.learned_pattern and Path(args.learned_pattern).exists():
+        learned_tile = pattern_from_png(args.learned_pattern)
+        if learned_tile is not None:
+            patterns.insert(0, ("learned_optimized", learned_tile))
+            print(f"  including learned pattern: {args.learned_pattern}")
     patterned = [apply_pattern(img, cloth, tile) for _, tile in patterns]
     confs = models.conf(patterned)
 
