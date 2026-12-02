@@ -42,7 +42,7 @@
             col="0"
             text="Upload image"
             class="primary-button"
-            :isEnabled="!isProcessing"
+            :isEnabled="!isProcessing && !isAnalyzing"
             @tap="uploadImage"
           />
           <Button
@@ -50,6 +50,7 @@
             col="1"
             text="Clear"
             class="secondary-button"
+            :isEnabled="!isAnalyzing"
             @tap="clearImage"
           />
         </GridLayout>
@@ -235,6 +236,124 @@
             <Label col="1" :text="latencyText" class="camera-footer-accent" />
           </GridLayout>
         </GridLayout>
+
+        <!-- Pattern analysis (POST /api/analyze): Ishika's pipeline on the uploaded photo. -->
+        <StackLayout v-if="inputMode === 'upload' && selectedImage" class="analysis-section">
+          <Button
+            :text="isAnalyzing ? 'Testing patterns…' : analysis ? 'Test patterns again' : 'Test patterns'"
+            class="primary-button analysis-button"
+            :isEnabled="!isProcessing && !isAnalyzing"
+            @tap="runPatternAnalysis"
+          />
+          <Label
+            v-if="isAnalyzing"
+            text="Covering each body part and printing each pattern on the clothing, then rerunning YOLO. This takes about 20 seconds."
+            class="analysis-note"
+            textWrap="true"
+          />
+          <Label v-if="analysisError" :text="analysisError" class="analysis-error" textWrap="true" />
+
+          <StackLayout v-if="analysis">
+            <GridLayout columns="*, auto" class="analysis-card">
+              <StackLayout col="0">
+                <Label text="DETECTION" class="eyebrow" />
+                <Label
+                  :text="analysis.response.person_detected ? 'Person detected' : 'No person detected'"
+                  class="analysis-title"
+                />
+                <Label
+                  :text="`YOLO confidence · detected at ${pct(analysis.response.threshold)} or more`"
+                  class="analysis-detail"
+                  textWrap="true"
+                />
+              </StackLayout>
+              <Label
+                col="1"
+                :text="pct(analysis.response.confidence)"
+                class="analysis-big-number"
+                verticalAlignment="center"
+              />
+            </GridLayout>
+
+            <Label
+              v-if="!analysis.response.regions.length"
+              text="YOLO didn't find a person, so there was nothing to cover or print patterns on."
+              class="analysis-note"
+              textWrap="true"
+            />
+
+            <StackLayout v-if="analysis.response.regions.length">
+              <Label text="WHAT YOLO RELIES ON" class="settings-heading analysis-heading" />
+              <StackLayout class="analysis-card">
+                <Image
+                  v-if="analysis.heatmap"
+                  :src="analysis.heatmap"
+                  stretch="aspectFit"
+                  class="analysis-image"
+                />
+                <Label
+                  text="Red areas lower YOLO's confidence most when they're covered."
+                  class="analysis-detail analysis-caption"
+                  textWrap="true"
+                />
+                <GridLayout
+                  v-for="(region, index) in analysis.response.regions"
+                  :key="region.region"
+                  columns="*, auto"
+                  :class="index === 0 ? 'analysis-row' : 'analysis-row analysis-row-border'"
+                >
+                  <StackLayout col="0">
+                    <Label :text="displayName(region.region)" class="analysis-label" />
+                    <Label
+                      :text="`Covered: ${pct(analysis.response.confidence)} → ${pct(region.confidence_when_covered)}`"
+                      class="analysis-detail"
+                    />
+                  </StackLayout>
+                  <Label
+                    col="1"
+                    :text="points(region.drop)"
+                    :class="region.drop > 0 ? 'analysis-drop' : 'analysis-drop analysis-drop-none'"
+                    verticalAlignment="center"
+                  />
+                </GridLayout>
+              </StackLayout>
+
+              <Label text="WITH THE PATTERNS" class="settings-heading analysis-heading" />
+              <StackLayout
+                v-for="(item, index) in analysis.patterns"
+                :key="item.result.pattern"
+                class="analysis-card"
+              >
+                <Image :src="item.image" stretch="aspectFit" class="analysis-image" />
+                <GridLayout columns="*, auto" class="analysis-row">
+                  <StackLayout col="0">
+                    <Label
+                      :text="index === 0 ? `${displayName(item.result.pattern)}  ·  BEST` : displayName(item.result.pattern)"
+                      class="analysis-label"
+                    />
+                    <Label
+                      :text="`${pct(analysis.response.confidence)} → ${pct(item.result.confidence_after)} · ${item.result.still_detected ? 'still detected' : 'NOT detected'}`"
+                      class="analysis-detail"
+                      textWrap="true"
+                    />
+                  </StackLayout>
+                  <Label
+                    col="1"
+                    :text="points(item.result.drop)"
+                    :class="item.result.drop > 0 ? 'analysis-drop' : 'analysis-drop analysis-drop-none'"
+                    verticalAlignment="center"
+                  />
+                </GridLayout>
+              </StackLayout>
+            </StackLayout>
+
+            <Label
+              :text="`${(analysis.response.inference_ms / 1000).toFixed(1)}s on the server · ${analysis.response.saved_to_database ? 'saved to the database' : 'not saved to the database'}`"
+              class="analysis-footnote"
+              textWrap="true"
+            />
+          </StackLayout>
+        </StackLayout>
       </StackLayout>
     </ScrollView>
   </GridLayout>
@@ -259,7 +378,7 @@ import { openAppSettings, requestCameraPermission } from '../vision/live-camera'
 import { computed, onMounted, ref, shallowRef, watch } from 'nativescript-vue'
 import AppHeader from '../components/AppHeader.vue'
 import { ApiError, NetworkError, api } from '../api'
-import type { DetectResponse, PersonDetection } from '../api/types'
+import type { AnalyzeResponse, DetectResponse, PatternResult, PersonDetection } from '../api/types'
 import { projectDetections } from '../vision/geometry'
 
 const props = defineProps<{ active: boolean }>()
@@ -285,6 +404,17 @@ const frameSize = ref({ width: 0, height: 0 })
 const stageSize = ref({ width: 0, height: 0 })
 const latencyMs = ref<number | null>(null)
 const lastFrameTime = ref('')
+
+// Pattern analysis of the uploaded photo. Images arrive as base64 JPEGs and are
+// decoded once here rather than on every render.
+interface AnalysisView {
+  response: AnalyzeResponse
+  heatmap: ImageSource | null
+  patterns: { result: PatternResult; image: ImageSource }[]
+}
+const analysis = shallowRef<AnalysisView | null>(null)
+const isAnalyzing = ref(false)
+const analysisError = ref('')
 
 // LiveCamera on iOS (works in `ns preview`); CameraPlus on Android (needs a full build).
 type CameraView = LiveCamera | CameraPlus
@@ -368,6 +498,7 @@ async function uploadImage() {
     stopDetection()
     isProcessing.value = true
     resetDetections()
+    resetAnalysis()
 
     const original = await ImageSource.fromAsset(selection.asset as ImageAsset)
     // Show and analyze the same resized image, so box coordinates line up.
@@ -394,7 +525,59 @@ async function analyzeImage(image: ImageSource) {
 function clearImage() {
   selectedImage.value = null
   resetDetections()
+  resetAnalysis()
   detectionError.value = ''
+}
+
+function resetAnalysis() {
+  analysis.value = null
+  analysisError.value = ''
+}
+
+function pct(value: number): string {
+  return `${Math.round(value * 100)}%`
+}
+
+// Confidence points: a drop of 0.17 is shown as "−17.0 pts".
+function points(drop: number): string {
+  const sign = drop > 0 ? '−' : drop < 0 ? '+' : '±'
+  return `${sign}${Math.abs(drop * 100).toFixed(1)} pts`
+}
+
+// "torso / clothing" -> "Torso / clothing", "pattern_2" -> "Pattern 2"
+function displayName(name: string): string {
+  const spaced = name.replace(/[_-]+/g, ' ').trim()
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+async function runPatternAnalysis() {
+  const image = selectedImage.value
+  if (!image || isAnalyzing.value) return
+  isAnalyzing.value = true
+  resetAnalysis()
+
+  try {
+    const imageBase64 = await image.toBase64StringAsync('jpeg', 85)
+    console.log(
+      `[vision] sending ${image.width}x${image.height} image to ${api.baseUrl}/api/analyze`,
+    )
+    const response = await api.analyze({ image_base64: imageBase64 })
+    console.log(
+      `[vision] analysis done in ${response.inference_ms}ms, best pattern: ${response.best_pattern}`,
+    )
+    analysis.value = {
+      response,
+      heatmap: response.heatmap_base64 ? ImageSource.fromBase64Sync(response.heatmap_base64) : null,
+      patterns: response.patterns.map((result) => ({
+        result,
+        image: ImageSource.fromBase64Sync(result.image_base64),
+      })),
+    }
+  } catch (error) {
+    analysisError.value = errorText(error)
+  } finally {
+    isAnalyzing.value = false
+  }
 }
 
 function enableCamera() {

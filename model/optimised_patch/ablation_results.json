@@ -1,0 +1,26 @@
+{
+  "results": [
+    {
+      "method": "baseline",
+      "start_conf": 0.8586,
+      "final_conf": 0.617,
+      "drop": 0.2415,
+      "drop_percent": 28.1
+    },
+    {
+      "method": "hinge",
+      "start_conf": 0.8586,
+      "final_conf": 0.8531,
+      "drop": 0.0054,
+      "drop_percent": 0.6
+    },
+    {
+      "method": "nps",
+      "start_conf": 0.8586,
+      "final_conf": 0.671,
+      "drop": 0.1875,
+      "drop_percent": 21.8
+    }
+  ],
+  "best_method": "baseline"
+}

@@ -1,0 +1,4 @@
+method,start_conf,final_conf,drop,drop_percent
+baseline,0.8586,0.617,0.2415,28.1
+hinge,0.8586,0.8531,0.0054,0.6
+nps,0.8586,0.671,0.1875,21.8

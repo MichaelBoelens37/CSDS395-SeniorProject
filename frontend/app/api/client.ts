@@ -1,5 +1,7 @@
 // Pure TypeScript: no @nativescript/core imports, so it can be unit-tested in Node.
 import type {
+  AnalyzeRequest,
+  AnalyzeResponse,
   DetectRequest,
   DetectResponse,
   EchoRequest,
@@ -27,11 +29,18 @@ export class NetworkError extends Error {
 
 // Long enough for the first detection, which loads the YOLO model.
 const DEFAULT_TIMEOUT_MS = 30_000
+// Pattern analysis runs YOLO dozens of times (~20s on a laptop), plus model
+// loading on the first call.
+export const ANALYZE_TIMEOUT_MS = 120_000
 
-export function createApi(baseUrl: string, timeoutMs = DEFAULT_TIMEOUT_MS) {
+export function createApi(
+  baseUrl: string,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  analyzeTimeoutMs = ANALYZE_TIMEOUT_MS,
+) {
   const base = baseUrl.replace(/\/$/, '')
 
-  async function send(path: string, init: RequestInit): Promise<Response> {
+  async function send(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
     const unreachable = `Could not reach the backend at ${base}. Is uvicorn running, and can this device reach that address?`
     let timer: ReturnType<typeof setTimeout> | undefined
     // A plain race rather than AbortController, which NativeScript doesn't provide.
@@ -52,11 +61,15 @@ export function createApi(baseUrl: string, timeoutMs = DEFAULT_TIMEOUT_MS) {
     }
   }
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const res = await send(path, {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...init.headers },
-    })
+  async function request<T>(path: string, init: RequestInit = {}, timeout = timeoutMs): Promise<T> {
+    const res = await send(
+      path,
+      {
+        ...init,
+        headers: { 'Content-Type': 'application/json', ...init.headers },
+      },
+      timeout,
+    )
     if (!res.ok) {
       let message = `Request to ${path} failed with status ${res.status}`
       try {
@@ -87,6 +100,12 @@ export function createApi(baseUrl: string, timeoutMs = DEFAULT_TIMEOUT_MS) {
       request<EchoResponse>('/api/echo', { method: 'POST', body: JSON.stringify(body) }),
     detect: (body: DetectRequest) =>
       request<DetectResponse>('/api/detect', { method: 'POST', body: JSON.stringify(body) }),
+    analyze: (body: AnalyzeRequest) =>
+      request<AnalyzeResponse>(
+        '/api/analyze',
+        { method: 'POST', body: JSON.stringify(body) },
+        analyzeTimeoutMs,
+      ),
   }
 }
 

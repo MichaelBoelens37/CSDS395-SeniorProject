@@ -4,3 +4,5 @@
 #   pip install -r requirements-vision.txt
 # Same version range as personDetect/requirements.txt.
 ultralytics>=8.3,<9
+# Ishika's pattern pipeline (model/photo_pipeline.py, used by POST /api/analyze).
+pandas>=2

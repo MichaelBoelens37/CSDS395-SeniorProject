@@ -146,4 +146,54 @@ class Detection(Base):
     y2: Mapped[int] = mapped_column(Integer)
 
 
+class RegionResult(Base):
+    """Pattern analysis: how much YOLO's confidence dropped when one body region was covered."""
+    __tablename__ = "region_results"
 
+    __table_args__ = (
+        UniqueConstraint("job_id", "region", name="uq_region_results_job_region"),
+        CheckConstraint(
+            "confidence_when_covered >= 0 AND confidence_when_covered <= 1",
+            name="ck_region_results_confidence",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+
+    job_id: Mapped[UUID] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    # head, torso / clothing, arms, legs or background
+    region: Mapped[str] = mapped_column(String(50))
+    confidence_when_covered: Mapped[float] = mapped_column(Float)
+    # Original confidence minus confidence_when_covered; positive = YOLO relies on this region.
+    confidence_drop: Mapped[float] = mapped_column(Float)
+
+
+class PatternResult(Base):
+    """Pattern analysis: YOLO's confidence with one pattern printed on the clothing."""
+    __tablename__ = "pattern_results"
+
+    __table_args__ = (
+        UniqueConstraint("job_id", "pattern", name="uq_pattern_results_job_pattern"),
+        CheckConstraint(
+            "confidence_after >= 0 AND confidence_after <= 1",
+            name="ck_pattern_results_confidence",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+
+    job_id: Mapped[UUID] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    # File name (without extension) of the pattern in model/best_patterns/
+    pattern: Mapped[str] = mapped_column(String(100))
+    confidence_after: Mapped[float] = mapped_column(Float)
+    # Original confidence minus confidence_after; positive = the pattern helped hide the person.
+    confidence_drop: Mapped[float] = mapped_column(Float)
+    still_detected: Mapped[bool] = mapped_column(Boolean)
