@@ -1,4 +1,5 @@
 // Pure TypeScript: no @nativescript/core imports, so it can be unit-tested in Node.
+// The website (web/) imports this file too, so keep it free of NativeScript code.
 import type {
   AnalyzeRequest,
   AnalyzeResponse,

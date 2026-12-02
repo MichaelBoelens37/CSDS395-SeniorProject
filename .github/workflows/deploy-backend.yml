@@ -1,0 +1,117 @@
+# Builds the backend's Docker image (Dockerfile) and deploys it to Azure Container
+# Apps. Runs when the backend or Ishika's pipeline changes on main, or manually from
+# the Actions tab ("Run workflow", any branch).
+#
+# The image is built here on GitHub's servers and pushed to our Azure Container
+# Registry: Azure for Students can't build images in Azure (no ACR Tasks).
+#
+# Signs in to Azure as the managed identity "capstone-github-deploy", which trusts
+# GitHub's short-lived sign-in token (OIDC) for this repo's main branch. No password
+# is stored in GitHub. (CWRU's directory doesn't let students create app logins.)
+#
+# One-time setup (see README, "Hosting the backend on Azure"), repo Variables:
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID,
+#   AZURE_RESOURCE_GROUP, AZURE_CONTAINERAPP, AZURE_ACR_NAME
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/app/**'
+      - 'backend/requirements*.txt'
+      - 'model/CheckMyPhoto.py'
+      - 'model/photo_pipeline.py'
+      - 'model/patternMake.py'
+      - 'model/best_patterns/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets azure/login request GitHub's sign-in token
+
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ vars.AZURE_ACR_NAME }}.azurecr.io/capstone-backend
+    steps:
+      - name: Check the Azure settings exist
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_CONTAINERAPP: ${{ vars.AZURE_CONTAINERAPP }}
+          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+        run: |
+          missing=""
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
+                      AZURE_RESOURCE_GROUP AZURE_CONTAINERAPP AZURE_ACR_NAME; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repo settings:$missing (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log Docker in to the container registry
+        run: az acr login --name "${{ vars.AZURE_ACR_NAME }}"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The cache keeps the big PyTorch layers between runs, so later builds take
+      # a minute or two instead of ~10.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy the new image
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          # The backend listens on 7860 (Dockerfile). Only changes anything the
+          # first time, when the app still has Azure's placeholder (port 80).
+          az containerapp ingress update \
+            --name "${{ vars.AZURE_CONTAINERAPP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --target-port 7860 -o none
+          az containerapp update \
+            --name "${{ vars.AZURE_CONTAINERAPP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "$IMAGE:${{ github.sha }}"
+
+      - name: Check it answers
+        run: |
+          url="https://$(az containerapp show --name "${{ vars.AZURE_CONTAINERAPP }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --query properties.configuration.ingress.fqdn -o tsv)"
+          echo "Backend: $url"
+          # The container may be starting from zero; give it up to ~3 minutes.
+          for i in $(seq 1 18); do
+            if curl -fsS --max-time 20 "$url/api/health"; then echo; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$url/api/health did not answer."
+          exit 1

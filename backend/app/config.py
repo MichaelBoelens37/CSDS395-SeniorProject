@@ -10,8 +10,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "Capstone API"
-    # Only matters for browser clients (e.g. a future web dashboard); native
-    # NativeScript HTTP requests are not subject to CORS. Comma-separated.
+    # Websites allowed to call the API from a browser, comma-separated, e.g.
+    # https://michaelboelens37.github.io for the hosted website (web/). Native
+    # NativeScript requests and `npm run dev` (which proxies /api) don't need it.
     cors_origins: str = ""
 
     # Person detection (POST /api/detect).

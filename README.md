@@ -26,8 +26,11 @@ Starter repo: **NativeScript-Vue 3 + TypeScript** mobile app and **Python FastAP
 │   ├── App_Resources/        Android/iOS native config (icons, manifest, Info.plist)
 │   ├── nativescript.config.ts
 │   └── webpack.config.js     build config (+ --env.apiUrl support)
+├── web/                      the same app as a website (Vue + Vite), hosted on GitHub Pages
+├── model/                    Ishika's pattern pipeline, used by /api/analyze
+├── Dockerfile                the backend as a container, for hosting it online
 ├── docs/decisions/           short records of important technical decisions
-└── .github/workflows/ci.yml  backend tests + frontend typecheck/tests/bundle on every PR
+└── .github/workflows/        ci.yml (tests on every PR), deploy-web.yml (website → GitHub Pages)
 ```
 
 ## Quick start: run the app on your phone
@@ -46,7 +49,6 @@ On your **phone**:
 ```bash
 git clone https://github.com/MichaelBoelens37/CSDS395-SeniorProject.git
 cd CSDS395-SeniorProject
-git checkout hailey-frontend          # the detection app lives here until it's merged into main
 ```
 
 ### 3. Set up the backend (once)
@@ -118,6 +120,46 @@ To change which patterns are tested, add or remove PNG/JPEG files in `model/best
 - **"Ultralytics is not installed":** run `pip install -r requirements-vision.txt` with the virtual environment activated.
 - **The camera permission was denied:** iOS only asks once. Tap **Open Settings** in the app, or go to Settings → NativeScript Preview → Camera.
 - **Something acts strangely after pulling new code:** run `npm install` in `frontend/` and `pip install -r requirements-dev.txt` in `backend/`, then restart both terminals.
+
+## Website (no Preview app needed)
+`web/` is the same app (Scan with Upload, Live camera and Test patterns; Home) as a website. It works in any phone or laptop browser and shares the API client and types with the phone app (`frontend/app/api/`), so a backend change only needs updating there once.
+
+### Run it locally
+With the backend running (Terminal 1 above), in a second terminal:
+```bash
+cd web
+npm install        # once
+npm run dev
+```
+Open http://localhost:5173. The dev server forwards `/api` to the backend on `localhost:8000`, so no other setup is needed. A phone on the same Wi-Fi can open `http://<your-ip>:5173` too; Upload works there, but browsers only allow the **live camera** on `https://` or `localhost`.
+
+### How it's hosted
+- **Website:** `.github/workflows/deploy-web.yml` builds `web/` and publishes it to GitHub Pages on every push to `main` that changes it. One-time setup in the repo's **Settings**: Pages → Source: **GitHub Actions**; Secrets and variables → Actions → **Variables** → `VITE_API_URL` = the hosted backend's `https://` address.
+- **Backend:** the `Dockerfile` at the repo root packages the backend, Ishika's pipeline and the YOLO weights (CPU-only PyTorch). `.github/workflows/deploy-backend.yml` builds it on GitHub and deploys it to **Azure Container Apps** (Azure for Students) on every push to `main` that changes the backend or the pipeline. The container gets `DB_HOST`, `DB_USER`, `DB_PASSWORD` (same as `backend/.env`) and `CORS_ORIGINS=https://michaelboelens37.github.io` so the website may call it. It needs about 1 GB of memory and must be able to reach Supabase on port 5432. It sleeps when unused, so the first request after a while takes up to a minute.
+
+### Hosting the backend on Azure
+Already set up on Michael's Azure for Students subscription (region North Central US, the only US region students may use):
+
+| | Name |
+|---|---|
+| Resource group | `capstone` |
+| Container registry | `csds395capstone` (`csds395capstone.azurecr.io`) |
+| Container Apps environment | `capstone-env` |
+| Container app | `capstone-backend`: 1 CPU, 2 GB, 0–1 copies |
+| Backend URL | https://capstone-backend.whitesea-11f9afca.northcentralus.azurecontainerapps.io |
+
+Azure for Students can't build images in Azure, so GitHub Actions builds the image and pushes it to the registry. GitHub repo settings it needs (Settings → Secrets and variables → Actions):
+- **Variables:** `AZURE_RESOURCE_GROUP=capstone`, `AZURE_CONTAINERAPP=capstone-backend`, `AZURE_ACR_NAME=csds395capstone`, `AZURE_CLIENT_ID=8586724b-d0a5-41eb-906b-f82de31c99b0`, `AZURE_TENANT_ID=dc1c97ee-7a12-4624-9a01-9ad4f05d1311`, `AZURE_SUBSCRIPTION_ID=fd6bf6f6-1da5-456b-a163-7dc9a8b73ce3`, and for the website `VITE_API_URL=` the backend URL above.
+- **No secrets.** GitHub signs in as the managed identity `capstone-github-deploy` (Contributor on the `capstone` resource group), which trusts GitHub's short-lived sign-in token for this repo's `main` branch only (federated credential `github-main`). CWRU's directory doesn't let students create app registrations, which is why it isn't a service principal with a password.
+
+The database password is stored in the container app as the secret `db-password`. To set or change it from your `backend/.env`: `bash backend/scripts/set_azure_db_password.sh`.
+
+**Costs** (from the $100 student credit; no card): the registry is about $5/month. The app sleeps when unused, so it normally stays within Azure's monthly free allowance; the first request after it sleeps takes up to a minute. For a demo, keep it awake with `az containerapp update -g capstone -n capstone-backend --min-replicas 1` (costs credit while on; set it back to `0` afterwards).
+
+### Checks
+```bash
+cd web && npm test && npm run build
+```
 
 ## Full builds (Xcode / Android Studio)
 Needed to install the app as its own app, to use the Live camera on Android, or to test anything the Preview app can't load. Most of the time the Quick start above is enough.
