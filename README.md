@@ -109,11 +109,6 @@ Every detection is also appended to `backend/data/detections.csv`, and detection
 
 To change which patterns are tested, add or remove PNG/JPEG files in `model/best_patterns/` and restart the backend.
 
-| Feature | iPhone (Preview app) | Android phone (Preview app) |
-|---|---|---|
-| Upload image | ✅ | should work (not yet tested) |
-| Live camera | ✅ | ❌ needs a full Android build (see [Full builds](#full-builds-xcode--android-studio)) |
-
 ### Troubleshooting
 - **The health check doesn't load on the phone / the app says "Could not reach the backend at …":** campus Wi-Fi often blocks phones from talking to laptops. Turn on your phone's **hotspot**, connect the laptop to it, find the laptop's new IP, and restart Terminal 2 with that IP. Also check the backend terminal is still running and that you used the right IP (it changes when you switch networks).
 - **The first detection takes several seconds:** the YOLO model loads on first use (and downloads `yolo11n.pt` the very first time, so you need internet). Later detections are fast.
