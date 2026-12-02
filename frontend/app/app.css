@@ -568,3 +568,107 @@ Page {
   font-size: 10;
   text-align: center;
 }
+
+/* Pattern analysis section on the Scan screen */
+.analysis-section {
+  margin-top: 14;
+}
+
+.analysis-button {
+  margin: 0 0 10 0;
+  border-radius: 12;
+}
+
+.analysis-note {
+  margin: 0 4 12 4;
+  color: #969cc6;
+  font-size: 12;
+}
+
+.analysis-error {
+  margin-bottom: 12;
+  padding: 12;
+  border-radius: 12;
+  background-color: #292038;
+  color: #e8eaf2;
+  font-size: 12;
+}
+
+.analysis-card {
+  margin-bottom: 12;
+  padding: 16;
+  border-width: 1;
+  border-color: #1e2140;
+  border-radius: 22;
+  background-color: #10122a;
+}
+
+.analysis-heading {
+  margin-top: 10;
+}
+
+.analysis-title {
+  margin-top: 4;
+  color: #e8eaf2;
+  font-size: 18;
+  font-weight: 800;
+}
+
+.analysis-big-number {
+  color: #a78bfa;
+  font-size: 30;
+  font-weight: 800;
+}
+
+.analysis-image {
+  height: 300;
+  margin-bottom: 10;
+  border-radius: 14;
+  background-color: #080912;
+}
+
+.analysis-caption {
+  margin-bottom: 6;
+}
+
+.analysis-row {
+  padding: 10 0;
+}
+
+.analysis-row-border {
+  border-top-width: 1;
+  border-top-color: #1e2140;
+}
+
+.analysis-label {
+  color: #e8eaf2;
+  font-size: 14;
+  font-weight: 700;
+}
+
+.analysis-detail {
+  margin-top: 2;
+  color: #969cc6;
+  font-size: 12;
+}
+
+.analysis-drop {
+  margin-left: 10;
+  padding: 5 9;
+  border-radius: 12;
+  background-color: #2b2152;
+  color: #c4b5fd;
+  font-size: 12;
+  font-weight: 700;
+}
+
+.analysis-drop-none {
+  background-color: #1a1c35;
+  color: #5a5f82;
+}
+
+.analysis-footnote {
+  margin: 0 4 8 4;
+  color: #5a5f82;
+  font-size: 11;
+}

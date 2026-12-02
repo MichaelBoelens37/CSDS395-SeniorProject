@@ -3,7 +3,6 @@
 from functools import lru_cache
 
 from pydantic import Field
-from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +24,12 @@ class Settings(BaseSettings):
     detections_csv_path: str = "data/detections.csv"
     # Largest decoded image accepted, in bytes.
     max_image_bytes: int = 10_000_000
+
+    # Pattern analysis (POST /api/analyze) runs Ishika's pipeline in model/.
+    # Relative paths are resolved from backend/.
+    analysis_model_dir: str = "../model"
+    # Every PNG/JPEG in here is printed on the person's clothing and tested.
+    analysis_patterns_dir: str = "../model/best_patterns"
 
     db_host: str
     db_port: int = 5432

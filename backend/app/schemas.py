@@ -50,3 +50,50 @@ class DetectResponse(BaseModel):
     logged: bool
     # False if the result could not be saved to the database
     saved_to_database: bool
+
+
+class AnalyzeRequest(DetectRequest):
+    """Same fields as DetectRequest: one photo, plus optional session and condition."""
+
+
+class RegionResult(BaseModel):
+    region: str
+    confidence_when_covered: float
+    # Positive = covering this region lowered YOLO's confidence (YOLO relies on it).
+    drop: float
+
+
+class PatternResult(BaseModel):
+    pattern: str
+    confidence_after: float
+    # Original confidence minus confidence_after; positive = the pattern helped hide the person.
+    drop: float
+    still_detected: bool
+    # The photo with this pattern on the clothing, as a base64 JPEG.
+    image_base64: str
+
+
+class AnalyzeResponse(BaseModel):
+    frame_id: str
+    person_detected: bool
+    # YOLO's confidence for the most confident person, 0 if there is none.
+    confidence: float
+    # Confidence needed to count as "detected".
+    threshold: float
+    # The most confident person's box, in image_width x image_height pixels.
+    person: PersonDetection | None
+    image_width: int
+    image_height: int
+    # The region whose covering lowered the confidence most.
+    most_important_region: str | None
+    # Biggest drop first. Empty if no person was found.
+    regions: list[RegionResult]
+    # Most effective pattern (lowest confidence) first. Empty if no person was found.
+    patterns: list[PatternResult]
+    best_pattern: str | None
+    # The photo with the areas YOLO relies on tinted red, as a base64 JPEG.
+    heatmap_base64: str | None
+    model: str
+    inference_ms: int
+    # False if the result could not be saved to the database.
+    saved_to_database: bool

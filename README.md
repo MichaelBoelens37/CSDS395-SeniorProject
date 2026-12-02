@@ -96,11 +96,16 @@ npx ns preview --env.apiUrl=http://<your-ip>:8000
 Scan the QR code it prints with the Preview app. Code changes on the laptop reload on the phone automatically.
 
 ### 6. Use it
-Go to the **Vision** tab.
+Go to the **Scan** tab.
 - **Upload → Upload image:** pick a photo. YOLO draws a box around each person with its confidence, e.g. `PERSON 87%`.
+- **Upload → Test patterns** (after uploading): runs Ishika's pattern pipeline on the photo. You get YOLO's confidence, which body parts it relies on (with a heatmap), and the photo with each pattern in `model/best_patterns/` printed on the clothing, with how much each lowers the confidence. Takes a few seconds; the first run also loads the models (and downloads `yolov8n.pt` / `yolov8n-pose.pt` into `model/` the very first time).
 - **Live camera:** allow camera access when asked. Boxes update about every ¾ second; **Ⅱ** pauses, **●** analyzes one frame now.
 
-Every detection is also appended to `backend/data/detections.csv`.
+Every detection is also appended to `backend/data/detections.csv`, and detections and pattern analyses are saved to the shared database (see `backend/README.md`).
+
+**Pattern analysis tables:** pattern results go in the `region_results` and `pattern_results` tables. They're created by a migration that has to be applied **once** to the shared database (coordinate with the team first): from `backend/`, `python -m alembic upgrade head`. Until then, Test patterns still works but its results aren't saved (the app says "not saved to the database").
+
+To change which patterns are tested, add or remove PNG/JPEG files in `model/best_patterns/` and restart the backend.
 
 | Feature | iPhone (Preview app) | Android phone (Preview app) |
 |---|---|---|
