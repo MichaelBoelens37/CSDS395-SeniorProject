@@ -14,8 +14,10 @@ fake without PyTorch. The real one needs `pip install -r requirements-vision.txt
 
 from __future__ import annotations
 
+import functools
 import importlib
 import io
+import math
 import sys
 import threading
 from dataclasses import dataclass, field
@@ -33,6 +35,12 @@ MAX_RETURNED_SIDE = 720
 RETURNED_JPEG_QUALITY = 80
 
 _INVALID_IMAGE = "The uploaded data is not a readable JPEG or PNG image."
+
+# Memory limits for the pipeline, so it fits a small cloud container.
+# Images per YOLO call:
+YOLO_BATCH = 2
+# Covered copies of the photo held at once while building the heatmap:
+OCCLUSION_CHUNK = 8
 
 
 @dataclass(frozen=True)
@@ -118,6 +126,10 @@ class PipelineAnalyzer:
             self._models = self._cmp.Models()
         except Exception as error:  # Ultralytics raises several error types here
             raise AnalyzerUnavailableError(f"Could not load the YOLO models: {error}") from error
+        # Her Models.detect sends YOLO 16 images at a time. Smaller batches give the
+        # same confidences at the same speed on CPU, with far less memory at the peak
+        # (measured on the Kiera photo: 1.9 GB at 16, 1.1 GB at 1).
+        self._models.detect = functools.partial(self._models.detect, batch=YOLO_BATCH)
 
         self._model_identifier = f"{Path(self._cmp.YOLO_WEIGHTS).name} + {Path(self._cmp.POSE_WEIGHTS).name}"
         # One set of models is shared by all requests, which take turns.
@@ -145,7 +157,7 @@ class PipelineAnalyzer:
             keypoints = self._models.pose(img, box)
             masks = cmp.region_masks(img.shape[:2], box, keypoints)
             covered = cmp.region_drops(img, masks, self._models)  # {region: confidence when covered}
-            heat = cmp.occlusion_map(img, self._models, base)
+            heat = _occlusion_map(img, self._models, base)
 
             clothing = pipeline.clothing_mask(masks, "clothes")
             patterned = [pipeline.apply_pattern(img, clothing, tile) for _, tile in self._patterns]
@@ -185,6 +197,29 @@ class PipelineAnalyzer:
             patterns=patterns,
             heatmap_jpeg=_encode_jpeg(_heatmap_overlay(img, heat)),
         )
+
+
+def _occlusion_map(img, models, base, grid=12):
+    """Same result as CheckMyPhoto.occlusion_map, but builds the covered copies of
+    the photo a few at a time. Hers builds all 121 at once (~450 MB for a 1280px
+    photo) before running YOLO on them."""
+    import numpy as np
+
+    H, W = img.shape[:2]
+    ph, pw = math.ceil(2 * H / grid), math.ceil(2 * W / grid)
+    spots = [(round(i * H / grid), round(j * W / grid)) for i in range(grid - 1) for j in range(grid - 1)]
+    heat, cnt = np.zeros((H, W), np.float32), np.zeros((H, W), np.float32)
+    for start in range(0, len(spots), OCCLUSION_CHUNK):
+        chunk = spots[start : start + OCCLUSION_CHUNK]
+        variants = []
+        for y, x in chunk:
+            v = img.copy()
+            v[y : y + ph, x : x + pw] = 128
+            variants.append(v)
+        for (y, x), c in zip(chunk, models.conf(variants)):
+            heat[y : y + ph, x : x + pw] += base - c
+            cnt[y : y + ph, x : x + pw] += 1
+    return heat / np.maximum(cnt, 1)
 
 
 def _heatmap_overlay(img, heat):

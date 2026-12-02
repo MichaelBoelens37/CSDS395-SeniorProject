@@ -1,0 +1,18 @@
+# Keep the backend image small: only backend/ and parts of model/ are copied in.
+**/.env
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.pt
+**/node_modules
+.git
+frontend/
+web/
+personDetect/
+pattern_evaluation/
+docs/
+backend/data/
+backend/tests/
+model/outputs*
+model/pipeline_out
+model/optimised_patch*
